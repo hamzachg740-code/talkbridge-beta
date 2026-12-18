@@ -17,6 +17,7 @@
   let auth = null, db = null, user = null, inviteVerified = false;
   let previewStream = null, room = null, currentRoomId = null, partnerUid = null;
   let queueUnsub = null, roomUnsub = null, searching = false, recentMessages = [];
+  let remoteAudioEls = [], heartbeatTimer = null, searchStartedAt = 0;
   const configured = cfg.firebase && cfg.firebase.apiKey && !cfg.firebase.apiKey.includes("REPLACE_") &&
     cfg.livekit && !cfg.livekit.url.includes("REPLACE_") && !cfg.livekit.tokenEndpoint.includes("REPLACE_");
 
@@ -75,7 +76,7 @@
 
   els.previewBtn.onclick = async () => {
     try {
-      previewStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      previewStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
       els.localPreview.srcObject = previewStream;
       setStatus("Camera preview ready. Press Start to join the closed-beta queue.");
     } catch (e) { setStatus("Camera/mic permission denied or unavailable: " + e.message); }
@@ -91,16 +92,24 @@
   async function joinQueueAndMatch() {
     if (!configured || !user || !inviteVerified) { setStatus("Sign in first."); return; }
     if (!previewStream) await els.previewBtn.onclick();
-    searching = true; els.startBtn.disabled = true; els.stopBtn.disabled = false;
+    searching = true; searchStartedAt = Date.now(); els.startBtn.disabled = true; els.stopBtn.disabled = false;
     const f = filters(); const key = matchKey(f); const blocked = await blockedUids();
     const myQueueRef = db.collection("queue").doc(user.uid);
     await myQueueRef.set({ uid: user.uid, ...f, matchKey: key, status: "waiting", createdAt: firebase.firestore.FieldValue.serverTimestamp(), heartbeatAt: Date.now() });
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(() => { if (searching) myQueueRef.update({ heartbeatAt: Date.now() }).catch(() => {}); }, 20000);
     setStatus("Searching for a partner…");
 
-    // Listen for a room someone else created with us.
+    // Listen for a room someone else created with us during this search only,
+    // so a stale "active" room from an earlier session is never re-entered.
+    if (roomUnsub) roomUnsub();
     roomUnsub = db.collection("rooms").where("participants", "array-contains", user.uid)
       .onSnapshot(async (snap) => {
-        const doc = snap.docs.find(d => d.id !== currentRoomId && d.data().status === "active");
+        const doc = snap.docs.find(d => {
+          if (d.id === currentRoomId || d.data().status !== "active") return false;
+          const created = d.data().createdAt && d.data().createdAt.toMillis ? d.data().createdAt.toMillis() : null;
+          return created === null || created >= searchStartedAt - 10000;
+        });
         if (doc && searching) { try { await enterRoom(doc.id, doc.data()); } catch(e){ setStatus("Call error: "+e.message); } }
       });
 
@@ -109,6 +118,7 @@
     for (const doc of candidates.docs) {
       const other = doc.data();
       if (other.uid === user.uid || other.status !== "waiting" || blocked.has(other.uid)) continue;
+      if (other.heartbeatAt && Date.now() - other.heartbeatAt > 10 * 60 * 1000) continue; // ghost queue entry
       if (f.partnerCountry !== "any" && other.country !== f.partnerCountry) continue;
       if (other.partnerCountry && other.partnerCountry !== "any" && other.partnerCountry !== f.country) continue;
       const roomId = [user.uid, other.uid].sort().join("_") + "_" + Date.now();
@@ -145,6 +155,7 @@
   async function enterRoom(roomId, roomData) {
     if (currentRoomId === roomId) return;
     currentRoomId = roomId; searching = false;
+    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
     partnerUid = (roomData.participants || []).find(id => id !== user.uid) || null;
     els.partnerLabel.textContent = "Partner connected · " + (partnerUid ? partnerUid.slice(0, 8) : "");
     els.nextBtn.disabled = false; els.reportBtn.disabled = false; els.blockBtn.disabled = false;
@@ -161,16 +172,18 @@
         if (el.play) el.play().catch(() => {});
       } else if (track.kind === "audio") {
         el.autoplay = true; el.style.display = "none"; document.body.appendChild(el);
+        remoteAudioEls.push(el);
         if (el.play) el.play().catch(() => {});
       }
     };
     room.on(LK.RoomEvent.TrackSubscribed, attachRemote);
+    room.on(LK.RoomEvent.TrackUnsubscribed, (track) => { track.detach().forEach(el => el.remove()); });
     room.on(LK.RoomEvent.DataReceived, (payload) => {
       try {} catch (_) {}
     });
     room.on(LK.RoomEvent.ParticipantDisconnected, () => { addChat("Partner left.", "sys"); setStatus("Partner left. Press Next or Stop."); });
     await room.connect(cfg.livekit.url, token);
-    if (!previewStream) { try { previewStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); els.localPreview.srcObject = previewStream; } catch(e) { setStatus("Camera error: " + e.message); } }
+    if (!previewStream) { try { previewStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } }); els.localPreview.srcObject = previewStream; } catch(e) { setStatus("Camera error: " + e.message); } }
     if (previewStream) {
       for (const tr of previewStream.getTracks()) {
         try { await room.localParticipant.publishTrack(tr, { source: tr.kind === "video" ? LK.Track.Source.Camera : LK.Track.Source.Microphone }); } catch(e) { setStatus("Publish error: " + e.message); }
@@ -181,6 +194,9 @@
   }
 
   async function endCurrentRoom(reason) {
+    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+    remoteAudioEls.forEach(el => { try { el.pause(); el.srcObject = null; el.remove(); } catch (_) {} });
+    remoteAudioEls = [];
     if (room) { try { room.disconnect(); } catch (_) {} room = null; }
     if (currentRoomId && db) await db.collection("rooms").doc(currentRoomId).update({ status: "ended", endedReason: reason || "left", endedAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
     currentRoomId = null; partnerUid = null;
@@ -220,4 +236,10 @@
     if (db && user) db.collection("queue").doc(user.uid).delete().catch(() => {});
     if (room) room.disconnect();
   });
+})();
+
+// Swipe up for next partner (OmeTV-style)
+(function(){ const stage=document.querySelector('.stage'); if(!stage) return; let y0=null;
+ stage.addEventListener('touchstart',e=>{y0=e.touches[0].clientY;},{passive:true});
+ stage.addEventListener('touchend',e=>{ if(y0===null) return; const dy=y0-e.changedTouches[0].clientY; y0=null; if(dy>70){ const n=document.getElementById('nextBtn'); const s=document.getElementById('startBtn'); if(n && !n.disabled) n.click(); else if(s && !s.disabled) s.click(); } },{passive:true});
 })();
