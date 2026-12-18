@@ -18,7 +18,7 @@
 
   <section id="ageGate" class="card gate">
     <h1>Random video chat for Urdu/Hindi + English practice</h1>
-    <p>TalkBridge is a <strong>closed beta</strong>. You need an invite code and an account before matching with another real beta user.</p>
+    <p>TalkBridge is a <strong>closed beta</strong>. You need an account before matching with another real beta user.</p>
     <ul class="rules">
       <li>18+ only. No minors, even with parent permission.</li>
       <li>Keep your face visible, dress as in a public place, camera on face/shoulders.</li>
@@ -27,7 +27,6 @@
       <li>Report + Block ends the call immediately. Reports are reviewed by moderators.</li>
     </ul>
     <label class="check"><input type="checkbox" id="ageConfirm"> I confirm I am 18 or older and agree to the safety rules.</label>
-    <label>Invite code <input id="inviteCode" autocomplete="off" placeholder="BETA-TALKBRIDGE-2026" value="BETA-TALKBRIDGE-2026"></label>
     <button id="enterBtn" class="btn primary" disabled>Continue</button>
   </section>
 
@@ -36,7 +35,7 @@
     <label>Email <input id="email" type="email" autocomplete="email" placeholder="you@example.com" inputmode="email"></label>
     <label>Password <input id="password" type="password" autocomplete="current-password"></label>
     <div class="row"><button id="signInBtn" class="btn primary">Sign in</button><button id="signUpBtn" class="btn">Create account</button><button id="googleBtn" class="btn">Google</button></div>
-    <p class="muted">Account creation does not grant beta access by itself. Your invite code is checked against Firestore <code>betaInvites/{code}</code>.</p>
+    
   </section>
 
   <section id="appCard" class="app hidden">
@@ -69,23 +68,10 @@
         <label>Your country
           <select id="country"><option>Pakistan</option><option>India</option><option>United Arab Emirates</option><option>Saudi Arabia</option><option>United Kingdom</option><option>United States</option><option>Canada</option><option>Other</option></select>
         </label>
-        <label>Language
-          <select id="language"><option value="urdu">Urdu</option><option value="hindi">Hindi</option><option value="english-practice">English practice</option><option value="urdu-english">Urdu + English</option><option value="hindi-english">Hindi + English</option></select>
-        </label>
-        <label>Interest / topic
-          <select id="interest"><option value="english-practice">English practice</option><option value="friendship">Friendship</option><option value="daily-life">Daily life</option><option value="business">Business / freelancing</option><option value="study">Study</option><option value="cricket">Cricket</option><option value="movies-music">Movies / music</option></select>
-        </label>
         <label>Partner country preference
           <select id="partnerCountry"><option value="any">Any country</option><option>Pakistan</option><option>India</option><option>United Arab Emirates</option><option>Saudi Arabia</option><option>United Kingdom</option><option>United States</option><option>Canada</option></select>
         </label>
-        <p class="muted">Closed beta matching is intentionally narrow: same language + interest first. Empty queue means wait or change topic — no fake partners.</p>
-      </section>
-
-      <section class="card chat-card">
-        <h2>Text chat</h2>
-        <div id="chatLog" class="chat-log" aria-live="polite"></div>
-        <div class="row"><input id="chatInput" placeholder="Type a message…" maxlength="500"><button id="sendBtn" class="btn primary" disabled>Send</button></div>
-        <p class="muted">Text uses LiveKit data channel during a call. Links are blocked in beta.</p>
+        <p class="muted">Matching by country only. Empty queue means wait or change country — no fake partners.</p>
       </section>
 
       <section class="card">
@@ -103,6 +89,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script src="js/config.js"></script>
-<script src="js/app.js?v=5"></script>
+<script src="js/app.js?v=6"></script>
 </body>
 </html>
