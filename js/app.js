@@ -101,7 +101,7 @@
     roomUnsub = db.collection("rooms").where("participants", "array-contains", user.uid)
       .onSnapshot(async (snap) => {
         const doc = snap.docs.find(d => d.id !== currentRoomId && d.data().status === "active");
-        if (doc && searching) await enterRoom(doc.id, doc.data());
+        if (doc && searching) { try { await enterRoom(doc.id, doc.data()); } catch(e){ setStatus("Call error: "+e.message); } }
       });
 
     // Try to claim a waiting partner. Transaction prevents two rooms for same partner in normal cases.
@@ -125,7 +125,7 @@
         });
         return true;
       }).catch(() => false);
-      if (claimed) { await enterRoom(roomId, { participants: [user.uid, other.uid] }); return; }
+      if (claimed) { try { await enterRoom(roomId, { participants: [user.uid, other.uid] }); } catch(e){ setStatus("Call error: "+e.message); } return; }
     }
     setStatus("No partner yet. Keep waiting, change country, or Stop.");
   }
@@ -170,7 +170,9 @@
     });
     room.on(LK.RoomEvent.ParticipantDisconnected, () => { addChat("Partner left.", "sys"); setStatus("Partner left. Press Next or Stop."); });
     await room.connect(cfg.livekit.url, token);
-    await room.localParticipant.enableCameraAndMicrophone();
+    if (previewStream) { previewStream.getTracks().forEach(tr => tr.stop()); previewStream = null; }
+    await room.localParticipant.setCameraEnabled(true);
+    await room.localParticipant.setMicrophoneEnabled(true);
     const pub = room.localParticipant.getTrackPublication(LK.Track.Source.Camera);
     if (pub && pub.track) { els.localPreview.srcObject = null; pub.track.attach(els.localPreview); }
     await db.collection("queue").doc(user.uid).delete().catch(() => {});
