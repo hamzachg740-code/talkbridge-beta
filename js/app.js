@@ -107,17 +107,17 @@
     setStatus("Searching closed beta queue for " + f.language + " / " + f.interest + "…");
 
     // Listen for a room someone else created with us.
-    roomUnsub = db.collection("rooms").where("participants", "array-contains", user.uid).where("status", "==", "active")
+    roomUnsub = db.collection("rooms").where("participants", "array-contains", user.uid)
       .onSnapshot(async (snap) => {
-        const doc = snap.docs.find(d => d.id !== currentRoomId);
+        const doc = snap.docs.find(d => d.id !== currentRoomId && d.data().status === "active");
         if (doc && searching) await enterRoom(doc.id, doc.data());
       });
 
     // Try to claim a waiting partner. Transaction prevents two rooms for same partner in normal cases.
-    const candidates = await db.collection("queue").where("matchKey", "==", key).where("status", "==", "waiting").limit(25).get();
+    const candidates = await db.collection("queue").where("matchKey", "==", key).limit(25).get();
     for (const doc of candidates.docs) {
       const other = doc.data();
-      if (other.uid === user.uid || blocked.has(other.uid)) continue;
+      if (other.uid === user.uid || other.status !== "waiting" || blocked.has(other.uid)) continue;
       if (f.partnerCountry !== "any" && other.country !== f.partnerCountry) continue;
       if (other.partnerCountry && other.partnerCountry !== "any" && other.partnerCountry !== f.country) continue;
       const roomId = [user.uid, other.uid].sort().join("_") + "_" + Date.now();
@@ -163,7 +163,7 @@
     room = new LK.Room({ adaptiveStream: true, dynacast: true });
     room.on(LK.RoomEvent.TrackSubscribed, (track) => {
       if (track.kind === "video" || track.kind === "audio") {
-        const el = track.attach(); els.remoteVideo.innerHTML = ""; els.remoteVideo.appendChild(el); show(els.remotePlaceholder, false);
+        const el = track.attach(); if (track.kind === "video") { els.remoteVideo.querySelectorAll("video").forEach(v=>v.remove()); show(els.remotePlaceholder, false); } els.remoteVideo.appendChild(el);
       }
     });
     room.on(LK.RoomEvent.DataReceived, (payload) => {
@@ -193,7 +193,7 @@
     if (updateUi !== false) { els.startBtn.disabled = !configured; els.stopBtn.disabled = true; setStatus("Stopped."); }
   }
 
-  els.startBtn.onclick = joinQueueAndMatch;
+  els.startBtn.onclick = async () => { try { await joinQueueAndMatch(); } catch (e) { searching=false; els.startBtn.disabled=false; setStatus("Match error: " + e.message); } };
   els.stopBtn.onclick = () => stopAll(true);
   els.nextBtn.onclick = async () => { await endCurrentRoom("next"); await joinQueueAndMatch(); };
 
