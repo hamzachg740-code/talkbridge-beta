@@ -75,7 +75,7 @@
 
   els.previewBtn.onclick = async () => {
     try {
-      previewStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: true });
+      previewStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       els.localPreview.srcObject = previewStream;
       setStatus("Camera preview ready. Press Start to join the closed-beta queue.");
     } catch (e) { setStatus("Camera/mic permission denied or unavailable: " + e.message); }
@@ -170,7 +170,7 @@
     });
     room.on(LK.RoomEvent.ParticipantDisconnected, () => { addChat("Partner left.", "sys"); setStatus("Partner left. Press Next or Stop."); });
     await room.connect(cfg.livekit.url, token);
-    if (!previewStream) { try { previewStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: true }); els.localPreview.srcObject = previewStream; } catch(e) { setStatus("Camera error: " + e.message); } }
+    if (!previewStream) { try { previewStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); els.localPreview.srcObject = previewStream; } catch(e) { setStatus("Camera error: " + e.message); } }
     if (previewStream) {
       for (const tr of previewStream.getTracks()) {
         try { await room.localParticipant.publishTrack(tr, { source: tr.kind === "video" ? LK.Track.Source.Camera : LK.Track.Source.Microphone }); } catch(e) { setStatus("Publish error: " + e.message); }
