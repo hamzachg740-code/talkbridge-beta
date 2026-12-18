@@ -160,12 +160,20 @@
     addChat("Connected. Be respectful. Report/Block if needed.", "sys");
     const token = await fetchLiveKitToken(roomId);
     const LK = window.LivekitClient;
-    room = new LK.Room({ adaptiveStream: true, dynacast: true });
-    room.on(LK.RoomEvent.TrackSubscribed, (track) => {
-      if (track.kind === "video" || track.kind === "audio") {
-        const el = track.attach(); if (track.kind === "video") { els.remoteVideo.querySelectorAll("video").forEach(v=>v.remove()); show(els.remotePlaceholder, false); } els.remoteVideo.appendChild(el);
+    room = new LK.Room({ adaptiveStream: false, dynacast: false });
+    const attachRemote = (track) => {
+      const el = track.attach();
+      if (track.kind === "video") {
+        els.remoteVideo.querySelectorAll("video").forEach(v => v.remove());
+        el.autoplay = true; el.playsInline = true; el.muted = true;
+        els.remoteVideo.appendChild(el); show(els.remotePlaceholder, false);
+        if (el.play) el.play().catch(() => {});
+      } else if (track.kind === "audio") {
+        el.autoplay = true; el.style.display = "none"; document.body.appendChild(el);
+        if (el.play) el.play().catch(() => {});
       }
-    });
+    };
+    room.on(LK.RoomEvent.TrackSubscribed, attachRemote);
     room.on(LK.RoomEvent.DataReceived, (payload) => {
       try { const msg = JSON.parse(new TextDecoder().decode(payload)); if (msg.type === "chat") addChat(msg.text, "partner"); } catch (_) {}
     });
