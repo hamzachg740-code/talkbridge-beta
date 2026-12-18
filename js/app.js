@@ -4,14 +4,14 @@
   const $ = (id) => document.getElementById(id);
   const els = {
     setupBanner: $("setupBanner"), ageGate: $("ageGate"), authCard: $("authCard"), appCard: $("appCard"),
-    ageConfirm: $("ageConfirm"), inviteCode: $("inviteCode"), enterBtn: $("enterBtn"),
+    ageConfirm: $("ageConfirm"), enterBtn: $("enterBtn"),
     email: $("email"), password: $("password"), signInBtn: $("signInBtn"), signUpBtn: $("signUpBtn"), googleBtn: $("googleBtn"),
     signOutBtn: $("signOutBtn"), authStatus: $("authStatus"), status: $("status"),
     localPreview: $("localPreview"), remoteVideo: $("remoteVideo"), remotePlaceholder: $("remotePlaceholder"), partnerLabel: $("partnerLabel"),
     previewBtn: $("previewBtn"), micBtn: $("micBtn"), camBtn: $("camBtn"), startBtn: $("startBtn"), nextBtn: $("nextBtn"), stopBtn: $("stopBtn"),
     reportBtn: $("reportBtn"), blockBtn: $("blockBtn"), reportReason: $("reportReason"),
-    country: $("country"), language: $("language"), interest: $("interest"), partnerCountry: $("partnerCountry"),
-    chatLog: $("chatLog"), chatInput: $("chatInput"), sendBtn: $("sendBtn")
+    country: $("country"), partnerCountry: $("partnerCountry"),
+    chatLog: null, chatInput: null, sendBtn: null
   };
 
   let auth = null, db = null, user = null, inviteVerified = false;
@@ -22,16 +22,16 @@
 
   function setStatus(text) { els.status.textContent = text; }
   function show(el, yes) { el.classList.toggle("hidden", !yes); }
-  function addChat(text, cls) {
+  function addChat(text, cls) { if (!els.chatLog) return;
     const div = document.createElement("div"); div.className = "msg " + (cls || ""); div.textContent = text;
     els.chatLog.appendChild(div); els.chatLog.scrollTop = els.chatLog.scrollHeight;
     recentMessages.push({ text: String(text).slice(0, 500), cls: cls || "", at: Date.now() });
     recentMessages = recentMessages.slice(-30);
   }
   function filters() {
-    return { country: els.country.value, language: els.language.value, interest: els.interest.value, partnerCountry: els.partnerCountry.value };
+    return { country: els.country.value, partnerCountry: els.partnerCountry.value };
   }
-  function matchKey(f) { return f.language + "|" + f.interest; }
+  function matchKey(f) { return "country"; }
 
   if (!configured) {
     els.setupBanner.textContent = "Setup needed: replace placeholders in js/config.js with Firebase + LiveKit values and deploy the token Worker. Camera preview works, but sign-in/matching/video calls stay disabled until real keys are added. No fake partners are shown.";
@@ -49,9 +49,6 @@
 
   els.ageConfirm.addEventListener("change", () => { els.enterBtn.disabled = !els.ageConfirm.checked; });
   els.enterBtn.addEventListener("click", async () => {
-    const code = els.inviteCode.value.trim().toUpperCase();
-    if (cfg.beta && cfg.beta.requireInviteCode && !code) { alert("Invite code required for closed beta."); return; }
-    sessionStorage.setItem("talkbridge_invite", code);
     show(els.ageGate, false);
     if (!configured) { show(els.appCard, true); els.startBtn.disabled = true; setStatus("Preview-only mode: add real Firebase/LiveKit config to enable matching."); return; }
     show(els.authCard, true);
@@ -59,16 +56,10 @@
   });
 
   async function verifyInviteAndOpen() {
-    const code = (sessionStorage.getItem("talkbridge_invite") || "").trim().toUpperCase();
     if (!user) return false;
-    if (cfg.beta && cfg.beta.requireInviteCode) {
-      const snap = await db.collection("betaInvites").doc(code).get();
-      if (!snap.exists || snap.data().active !== true) { alert("Invite code is not active."); return false; }
-      // Optional per-code usage tracking is admin-side; do not let clients increment counters.
-    }
     inviteVerified = true;
     await db.collection("profiles").doc(user.uid).set({
-      uid: user.uid, email: user.email || null, ageConfirmed: true, inviteCode: code || null,
+      uid: user.uid, email: user.email || null, ageConfirmed: true,
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     }, { merge: true });
     show(els.authCard, false); show(els.appCard, true);
@@ -98,13 +89,13 @@
   }
 
   async function joinQueueAndMatch() {
-    if (!configured || !user || !inviteVerified) { setStatus("Sign in with an active invite first."); return; }
+    if (!configured || !user || !inviteVerified) { setStatus("Sign in first."); return; }
     if (!previewStream) await els.previewBtn.onclick();
     searching = true; els.startBtn.disabled = true; els.stopBtn.disabled = false;
     const f = filters(); const key = matchKey(f); const blocked = await blockedUids();
     const myQueueRef = db.collection("queue").doc(user.uid);
     await myQueueRef.set({ uid: user.uid, ...f, matchKey: key, status: "waiting", createdAt: firebase.firestore.FieldValue.serverTimestamp(), heartbeatAt: Date.now() });
-    setStatus("Searching closed beta queue for " + f.language + " / " + f.interest + "…");
+    setStatus("Searching for a partner…");
 
     // Listen for a room someone else created with us.
     roomUnsub = db.collection("rooms").where("participants", "array-contains", user.uid)
@@ -129,14 +120,14 @@
         tx.update(otherRef, { status: "matched", roomId });
         tx.update(myQueueRef, { status: "matched", roomId });
         tx.set(db.collection("rooms").doc(roomId), {
-          roomId, participants: [user.uid, other.uid], matchKey: key, language: f.language, interest: f.interest,
+          roomId, participants: [user.uid, other.uid], matchKey: key,
           status: "active", createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
         return true;
       }).catch(() => false);
       if (claimed) { await enterRoom(roomId, { participants: [user.uid, other.uid] }); return; }
     }
-    setStatus("No partner yet in this narrow beta queue. Keep waiting, change topic/language, or Stop. This is expected in closed beta until enough testers are online at the same time.");
+    setStatus("No partner yet. Keep waiting, change country, or Stop.");
   }
 
   async function fetchLiveKitToken(roomId) {
@@ -156,7 +147,7 @@
     currentRoomId = roomId; searching = false;
     partnerUid = (roomData.participants || []).find(id => id !== user.uid) || null;
     els.partnerLabel.textContent = "Partner connected · " + (partnerUid ? partnerUid.slice(0, 8) : "");
-    els.nextBtn.disabled = false; els.reportBtn.disabled = false; els.blockBtn.disabled = false; els.sendBtn.disabled = false;
+    els.nextBtn.disabled = false; els.reportBtn.disabled = false; els.blockBtn.disabled = false;
     addChat("Connected. Be respectful. Report/Block if needed.", "sys");
     const token = await fetchLiveKitToken(roomId);
     const LK = window.LivekitClient;
@@ -175,7 +166,7 @@
     };
     room.on(LK.RoomEvent.TrackSubscribed, attachRemote);
     room.on(LK.RoomEvent.DataReceived, (payload) => {
-      try { const msg = JSON.parse(new TextDecoder().decode(payload)); if (msg.type === "chat") addChat(msg.text, "partner"); } catch (_) {}
+      try {} catch (_) {}
     });
     room.on(LK.RoomEvent.ParticipantDisconnected, () => { addChat("Partner left.", "sys"); setStatus("Partner left. Press Next or Stop."); });
     await room.connect(cfg.livekit.url, token);
@@ -191,7 +182,7 @@
     if (currentRoomId && db) await db.collection("rooms").doc(currentRoomId).update({ status: "ended", endedReason: reason || "left", endedAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
     currentRoomId = null; partnerUid = null;
     els.remoteVideo.innerHTML = ""; show(els.remotePlaceholder, true); els.partnerLabel.textContent = "No partner yet";
-    els.nextBtn.disabled = true; els.reportBtn.disabled = true; els.blockBtn.disabled = true; els.sendBtn.disabled = true;
+    els.nextBtn.disabled = true; els.reportBtn.disabled = true; els.blockBtn.disabled = true;
   }
   async function stopAll(updateUi) {
     searching = false;
@@ -205,14 +196,6 @@
   els.stopBtn.onclick = () => stopAll(true);
   els.nextBtn.onclick = async () => { await endCurrentRoom("next"); await joinQueueAndMatch(); };
 
-  els.sendBtn.onclick = async () => {
-    const text = els.chatInput.value.trim(); if (!text || !room) return;
-    if (/https?:\/\/|www\.|@|\+?\d[\d\s-]{7,}/i.test(text)) { alert("Links, emails and phone numbers are blocked in closed beta."); return; }
-    const payload = new TextEncoder().encode(JSON.stringify({ type: "chat", text: text.slice(0, 500) }));
-    await room.localParticipant.publishData(payload, { reliable: true });
-    addChat(text, "me"); els.chatInput.value = "";
-  };
-  els.chatInput.addEventListener("keydown", (e) => { if (e.key === "Enter") els.sendBtn.onclick(); });
 
   els.reportBtn.onclick = async () => {
     if (!partnerUid) return;
