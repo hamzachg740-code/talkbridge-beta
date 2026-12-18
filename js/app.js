@@ -170,11 +170,12 @@
     });
     room.on(LK.RoomEvent.ParticipantDisconnected, () => { addChat("Partner left.", "sys"); setStatus("Partner left. Press Next or Stop."); });
     await room.connect(cfg.livekit.url, token);
-    if (previewStream) { previewStream.getTracks().forEach(tr => tr.stop()); previewStream = null; }
-    await room.localParticipant.setCameraEnabled(true);
-    await room.localParticipant.setMicrophoneEnabled(true);
-    const pub = room.localParticipant.getTrackPublication(LK.Track.Source.Camera);
-    if (pub && pub.track) { els.localPreview.srcObject = null; pub.track.attach(els.localPreview); }
+    if (!previewStream) { try { previewStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: true }); els.localPreview.srcObject = previewStream; } catch(e) { setStatus("Camera error: " + e.message); } }
+    if (previewStream) {
+      for (const tr of previewStream.getTracks()) {
+        try { await room.localParticipant.publishTrack(tr, { source: tr.kind === "video" ? LK.Track.Source.Camera : LK.Track.Source.Microphone }); } catch(e) { setStatus("Publish error: " + e.message); }
+      }
+    }
     await db.collection("queue").doc(user.uid).delete().catch(() => {});
     setStatus("Live call connected via LiveKit.");
   }
