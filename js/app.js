@@ -75,8 +75,10 @@
     return true;
   }
 
-  els.signInBtn.onclick = async () => { try { await auth.signInWithEmailAndPassword(els.email.value.trim(), els.password.value); await verifyInviteAndOpen(); } catch (e) { alert(e.message); } };
-  els.signUpBtn.onclick = async () => { try { await auth.createUserWithEmailAndPassword(els.email.value.trim(), els.password.value); await verifyInviteAndOpen(); } catch (e) { alert(e.message); } };
+  const cleanEmail = () => els.email.value.trim().toLowerCase().replace(/\s+/g, "");
+  const validEmail = () => { const e = cleanEmail(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) { alert("Please enter a correct email like you@gmail.com — no spaces."); els.email.focus(); return null; } if (els.password.value.length < 6) { alert("Password must be at least 6 characters."); return null; } return e; };
+  els.signInBtn.onclick = async () => { const e = validEmail(); if (!e) return; try { await auth.signInWithEmailAndPassword(e, els.password.value); await verifyInviteAndOpen(); } catch (err) { alert(err.message); } };
+  els.signUpBtn.onclick = async () => { const e = validEmail(); if (!e) return; try { await auth.createUserWithEmailAndPassword(e, els.password.value); await verifyInviteAndOpen(); } catch (err) { alert(err.message); } };
   els.googleBtn.onclick = async () => { try { await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); await verifyInviteAndOpen(); } catch (e) { alert(e.message); } };
   els.signOutBtn.onclick = async () => { await stopAll(false); if (auth) await auth.signOut(); location.reload(); };
 
