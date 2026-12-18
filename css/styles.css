@@ -11,3 +11,13 @@ main{max-width:1180px;margin:0 auto;padding:20px}.card{background:#141d3d;border
 .controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.status{color:#bfdbfe;line-height:1.5}.muted{color:#9fb0dc;line-height:1.55}.chat-log{height:190px;overflow:auto;background:#0d1530;border:1px solid #2a3868;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}.msg{max-width:88%;padding:9px 11px;border-radius:14px;background:#1e2a55}.msg.me{align-self:flex-end;background:#14532d}.msg.sys{align-self:center;background:transparent;color:#93a4d4;font-size:13px}
 .check{display:flex;gap:10px;align-items:flex-start}.check input{width:auto;margin-top:3px}footer{text-align:center;color:#7f8fc0;padding:26px}
 @media(max-width:860px){.app{grid-template-columns:1fr}.local-wrap{width:180px}.topbar{align-items:flex-start;gap:12px}.top-actions{display:flex;gap:8px;align-items:center}}
+/* OmeTV-style split screen */
+.app{display:block}.stage{position:relative;height:calc(100dvh - 110px);min-height:560px;padding:0;overflow:hidden;display:grid;grid-template-rows:1fr 1fr;background:#000}
+.remote-wrap,.local-wrap{width:100%;height:100%;aspect-ratio:auto;margin:0;border:0;border-radius:0}
+.local-wrap{border-top:3px solid #22c55e}
+.video-wrap video,.video-wrap #remoteVideo,.video-wrap #remoteVideo video{width:100%;height:100%;object-fit:cover}
+.controls{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;z-index:10;margin:0;justify-content:center;width:max-content;max-width:96%;background:rgba(0,0,0,.55);padding:10px;border-radius:999px;backdrop-filter:blur(8px)}
+.status{position:absolute;left:12px;top:12px;z-index:10;background:rgba(0,0,0,.6);padding:8px 12px;border-radius:999px;max-width:85%}
+.side{margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.swipe-hint{position:absolute;right:12px;top:12px;z-index:10;background:rgba(34,197,94,.9);color:#052e16;font-weight:800;padding:8px 12px;border-radius:999px}
+@media(max-width:860px){main{padding:0}.stage{height:calc(100dvh - 76px);min-height:520px;border-radius:0}.controls{gap:6px}.controls .btn{padding:10px 12px}.side{padding:12px}}
