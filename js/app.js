@@ -235,3 +235,6 @@
  stage.addEventListener('touchstart',e=>{y0=e.touches[0].clientY;},{passive:true});
  stage.addEventListener('touchend',e=>{ if(y0===null) return; const dy=y0-e.changedTouches[0].clientY; y0=null; if(dy>70){ const n=document.getElementById('nextBtn'); const s=document.getElementById('startBtn'); if(n && !n.disabled) n.click(); else if(s && !s.disabled) s.click(); } },{passive:true});
 })();
+
+// click-next: tap stage = next partner
+document.querySelector('.stage')?.addEventListener('click',e=>{if(e.target.closest('button,select,a'))return; const n=document.getElementById('nextBtn'); if(n&&!n.disabled)n.click();});
