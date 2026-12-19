@@ -44,7 +44,7 @@
       user = u;
       els.authStatus.textContent = u ? ("Signed in: " + (u.email || u.uid.slice(0, 8))) : "Not signed in";
       show(els.signOutBtn, !!u);
-      if (u && inviteVerified) { show(els.authCard, false); show(els.appCard, true); }
+      if (u && !inviteVerified) { verifyInviteAndOpen(); }
     });
   }
 
@@ -62,8 +62,8 @@
 
   const cleanEmail = () => els.email.value.trim().toLowerCase().replace(/\s+/g, "");
   const validEmail = () => { const e = cleanEmail(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) { alert("Please enter a correct email like you@gmail.com — no spaces."); els.email.focus(); return null; } if (els.password.value.length < 6) { alert("Password must be at least 6 characters."); return null; } return e; };
-  els.fbBtn.onclick = async () => { try { await auth.signInWithPopup(new firebase.auth.FacebookAuthProvider()); await verifyInviteAndOpen(); } catch(e){ alert("Facebook sign-in is not enabled yet. Use Google or email."); } };
-  els.googleBtn.onclick = async () => { try { await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); await verifyInviteAndOpen(); } catch (e) { alert(e.message); } };
+  els.fbBtn.onclick = async () => { try { await auth.signInWithPopup(new firebase.auth.FacebookAuthProvider()); await verifyInviteAndOpen(); } catch(e){ alert("Facebook sign-in is being connected. Please use Continue with Google for now."); } };
+  els.googleBtn.onclick = async () => { try { await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); await verifyInviteAndOpen(); } catch (e) { alert("Google sign-in could not open. Please try again."); } };
   els.signOutBtn.onclick = async () => { await stopAll(false); if (auth) await auth.signOut(); location.reload(); };
 
   els.previewBtn.onclick = async () => {
