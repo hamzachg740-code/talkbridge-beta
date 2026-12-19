@@ -123,3 +123,4 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 #faq .bandimg,#rules .bandimg{height:560px}
 @media(max-width:760px){.bandimg{height:420px}#faq .bandimg,#rules .bandimg{height:460px}}
 #faq .bandimg,#rules .bandimg{height:auto;max-height:640px;object-fit:contain;background:#fff}
+#nextBtn{display:none!important}.swipe-hint{display:none!important}.topbar{display:none!important}
