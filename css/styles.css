@@ -118,3 +118,4 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 @media(max-width:760px){.slides{grid-template-columns:1fr;max-width:320px}.slides img{height:380px}.bandimg,.bandimg.light{height:280px}}
 .slides figure:nth-child(2) img{object-position:center 12%}
 .slides figure:nth-child(3) img{object-position:center 38%}
+.startnotice{background:#fff;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.1);padding:16px 20px;margin:14px auto;max-width:900px;font-size:15px;line-height:1.5;color:#333}.startnotice a{color:#16a34a;font-weight:700}
