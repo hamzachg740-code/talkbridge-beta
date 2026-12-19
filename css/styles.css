@@ -145,3 +145,4 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 .pillbtn:disabled,.tile:disabled{opacity:.45;cursor:default}
 .tiles4{width:50%!important;margin:10px 0!important}
 @media(max-width:760px){.tiles4{width:100%!important}}
+#micBtn,#camBtn,#reportBtn,#blockBtn{display:none!important}
