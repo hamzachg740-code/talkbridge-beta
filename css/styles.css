@@ -136,3 +136,12 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 .tile{overflow:hidden}
 .tiles4{width:50%!important;margin:10px 0!important}
 @media(max-width:760px){.tiles4{width:100%!important}}
+
+/* v43: 4 boxes only below split; no duplicate Match filters/Safety boxes, no huge gap; mic/camera back as small pills */
+.side{display:none!important}
+.small-controls{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:4px auto 10px}
+.pillbtn{border:0;border-radius:999px;padding:9px 16px;font-size:14px;font-weight:700;background:#eef2ff;color:#111827;cursor:pointer}
+.pillbtn.danger{background:#fee2e2;color:#991b1b}
+.pillbtn:disabled,.tile:disabled{opacity:.45;cursor:default}
+.tiles4{width:50%!important;margin:10px 0!important}
+@media(max-width:760px){.tiles4{width:100%!important}}
