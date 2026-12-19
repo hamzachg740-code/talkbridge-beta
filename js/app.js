@@ -56,7 +56,7 @@
       uid: user.uid, email: user.email || null, ageConfirmed: true,
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     }, { merge: true });
-    show(els.authCard, false); show(els.appCard, true); if (!previewStream) els.previewBtn.onclick();
+    show(els.authCard, false); show(els.appCard, true); setStatus("Camera off. Press Start.");
     return true;
   }
 
