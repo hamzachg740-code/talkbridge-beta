@@ -93,3 +93,4 @@ body{background:#eef1f4;color:#1f2937}.topbar{background:#fff;border-bottom:1px 
 #googleBtn{height:64px;border-radius:12px;border:1px solid #d1d5db;font-weight:800}
 #signInBtn{background:#1677ff;color:#fff;height:64px;border-radius:12px}#signUpBtn{background:#1677ff;color:#fff;height:64px;border-radius:12px}
 @media(max-width:760px){.auth-split{height:auto}.auth-video{min-height:300px}}
+#fbBtn{order:-2;width:100%;height:64px;border-radius:12px;background:#1677ff;color:#fff;font-size:18px;font-weight:800;border:0}
