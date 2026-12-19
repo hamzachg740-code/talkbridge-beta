@@ -99,3 +99,5 @@ body{background:#eef1f4;color:#1f2937}.topbar{background:#fff;border-bottom:1px 
 .mainnav{position:sticky;top:0;z-index:20;background:#fff;height:62px;display:flex;align-items:center;gap:34px;padding:0 5vw;box-shadow:0 2px 10px rgba(0,0,0,.08)}
 .mainnav span:first-of-type{color:#16a34a;border-bottom:3px solid #16a34a}
 .carousel{background:#f05a28;color:#fff;text-align:center;padding:70px 20px}.carousel h2{font-size:52px}.dots{letter-spacing:8px}
+.mainnav a{color:#222;text-decoration:none}.mainnav a:first-of-type{color:#16a34a;border-bottom:3px solid #16a34a}
+.info{max-width:900px;margin:0 auto;padding:56px 20px;color:#222}.info h2{font-size:32px}
