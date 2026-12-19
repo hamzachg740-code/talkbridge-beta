@@ -70,3 +70,10 @@ body{background:#eef1f4;color:#1f2937}.topbar{background:#fff;border-bottom:1px 
 .member-popup{max-width:520px;margin:28px auto;text-align:center;border-radius:24px;box-shadow:0 24px 70px rgba(0,0,0,.28)}
 .member-popup h1{color:#f04e23;font-size:32px}.tv-logo{font-size:74px;line-height:1}.tv-logo span{display:block;font-size:22px;font-weight:900;color:#0f766e}
 .member-popup .rules{text-align:left}.member-popup #enterBtn{width:100%;padding:16px;font-size:18px;background:#1677ff;color:#fff;border:0}
+#splash{position:fixed;inset:0;background:#fff;z-index:9999;display:grid;place-items:center;animation:splashOut .5s ease 1.8s forwards}
+.splash-tv{width:220px;height:165px;border-radius:36px;background:linear-gradient(135deg,#f97316,#ec4899 45%,#06b6d4);position:relative;box-shadow:0 24px 60px rgba(0,0,0,.25)}
+.splash-tv:before,.splash-tv:after{content:"";position:absolute;top:-78px;width:8px;height:92px;background:#111827;border-radius:99px}
+.splash-tv:before{left:62px;transform:rotate(-32deg)}.splash-tv:after{right:62px;transform:rotate(32deg)}
+.splash-tv i{position:absolute;inset:24px 58px 24px 24px;background:#fff;border-radius:24px}
+.splash-tv i:after{content:"";position:absolute;right:-34px;top:18px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 34px 0 #fff}
+@keyframes splashOut{to{opacity:0;visibility:hidden}}
