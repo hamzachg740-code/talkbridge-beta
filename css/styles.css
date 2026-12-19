@@ -130,3 +130,7 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 @media(max-width:760px){.tiles4{grid-template-columns:repeat(2,1fr)}.tile{height:100px}}
 #startBtn,#stopBtn,#previewBtn{display:none!important}
 .controls{display:none!important}.tiles4{width:100%;max-width:1170px;margin:10px auto}
+.controls,#micBtn,#camBtn{position:static!important}
+.stage .controls{display:none!important}
+.tiles4{position:relative;z-index:5;clear:both}
+.tile{overflow:hidden}
