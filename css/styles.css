@@ -147,3 +147,8 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 @media(max-width:760px){.tiles4{width:100%!important}}
 #micBtn,#camBtn,#reportBtn,#blockBtn{display:none!important}
 .small-controls,.pillbtn,#micBtn2,#camBtn2,#reportBtn2,#blockBtn2{display:none!important}
+.tile{opacity:1!important;filter:brightness(1.08) saturate(1.15)}
+.start-tile{background:linear-gradient(#8ff0c0,#2fbf8f)!important;color:#fff!important}
+.stop-tile{background:#ffb59d!important;color:#fff!important}
+.select-tile{background:#ffffff!important;color:#222!important;border:2px solid #e5e7eb}
+.select-tile select{background:#f8fafc;color:#111;font-weight:700}
