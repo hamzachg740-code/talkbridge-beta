@@ -134,3 +134,5 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 .stage .controls{display:none!important}
 .tiles4{position:relative;z-index:5;clear:both}
 .tile{overflow:hidden}
+.tiles4{width:50%!important;margin:10px 0!important}
+@media(max-width:760px){.tiles4{width:100%!important}}
