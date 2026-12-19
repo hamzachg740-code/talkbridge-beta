@@ -30,7 +30,7 @@
     recentMessages = recentMessages.slice(-30);
   }
   function filters() {
-    return { country: els.country.value, partnerCountry: els.partnerCountry.value };
+    return { country: els.country.value, partnerCountry: els.partnerCountry.value, iam: (document.getElementById("iamTile")||{}).value || "Boy" };
   }
   function matchKey(f) { return "country"; }
 
@@ -70,7 +70,7 @@
     try {
       previewStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
       els.localPreview.srcObject = previewStream;
-      setStatus("Camera preview ready. Press Start to join the closed-beta queue.");
+      setStatus("Camera preview ready. Press Start.");
     } catch (e) { setStatus("Camera/mic permission denied or unavailable: " + e.message); }
   };
   els.micBtn.onclick = () => { if (previewStream) previewStream.getAudioTracks().forEach(t => t.enabled = !t.enabled); if (room) room.localParticipant.setMicrophoneEnabled(!room.localParticipant.isMicrophoneEnabled); };
@@ -173,7 +173,7 @@
     room.on(LK.RoomEvent.DataReceived, (payload) => {
       try {} catch (_) {}
     });
-    room.on(LK.RoomEvent.ParticipantDisconnected, () => { addChat("Partner left.", "sys"); setStatus("Partner left. Press Next or Stop."); });
+    room.on(LK.RoomEvent.ParticipantDisconnected, () => { addChat("Partner left.", "sys"); setStatus("Partner left. Tap screen for next, or Stop."); });
     await room.connect(cfg.livekit.url, token);
     if (!previewStream) { try { previewStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } }); els.localPreview.srcObject = previewStream; } catch(e) { setStatus("Camera error: " + e.message); } }
     if (previewStream) {
@@ -233,3 +233,8 @@
 // click-next: tap stage = next partner
 document.querySelector('.stage')?.addEventListener('click',e=>{if(e.target.closest('button,select,a'))return; const n=document.getElementById('nextBtn'); if(n&&!n.disabled)n.click();});
 document.getElementById('countryTile')?.addEventListener('change',e=>{const p=document.getElementById('partnerCountry'); if(p)p.value=e.target.value==='Any country'?'any':e.target.value;});
+
+// v43: I am tile saves choice; Start/Stop/Report/Block tiles mirror real button state
+(function(){var iam=document.getElementById('iamTile');if(iam){var saved=localStorage.getItem('talkbridge-iam');if(saved)iam.value=saved;iam.addEventListener('change',function(){localStorage.setItem('talkbridge-iam',iam.value);});}
+function sync(){[['startBtn','startBtn2'],['stopBtn','stopBtn2'],['reportBtn','reportBtn2'],['blockBtn','blockBtn2']].forEach(function(p){var a=document.getElementById(p[0]),b=document.getElementById(p[1]);if(a&&b)b.disabled=a.disabled;});}
+sync();setInterval(sync,500);})();
