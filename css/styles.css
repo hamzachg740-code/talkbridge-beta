@@ -35,3 +35,16 @@ main{max-width:none;padding:0}.stage{height:calc(100dvh - 54px)!important;min-he
 .swipe-hint{top:12px;right:12px}
 .side{max-width:900px;margin:16px auto;padding:0 14px 24px}
 @media(max-width:640px){.controls{width:98%;flex-wrap:wrap;border-radius:24px}.controls .btn{padding:12px 14px;font-size:15px}#startBtn{min-width:110px}.brand small{display:none}}
+/* v13 inspected OmeTV layout */
+body{background:#eef1f4;color:#1f2937}.topbar{background:#fff;border-bottom:1px solid #e5e7eb;color:#111827}.brand small{color:#6b7280}
+.app{position:relative;padding:10px}.stage{display:flex!important;flex-direction:row;height:72dvh!important;min-height:420px;border-radius:16px;background:#000}
+.remote-wrap,.local-wrap{width:50%!important;height:100%!important;border:0!important}
+.controls{position:absolute;top:calc(72dvh + 20px);left:10px;transform:none;width:calc(50% - 10px);height:22dvh;background:transparent;backdrop-filter:none;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.controls .btn{height:100%;border-radius:14px;font-size:24px;border:0}
+#startBtn{background:linear-gradient(135deg,#2dd4bf,#10b981);color:#fff;min-width:0}
+#nextBtn{background:linear-gradient(135deg,#60a5fa,#2563eb);color:#fff;min-width:0}
+#stopBtn{background:#f3b8a6;color:#fff}
+#previewBtn,#micBtn,#camBtn,#reportBtn,#blockBtn{display:none}
+.side{margin-top:calc(22dvh + 24px);max-width:none;padding:0;display:grid;grid-template-columns:1fr 1fr}
+.status{top:auto;bottom:14px}
+@media(max-width:760px){.app{padding:0}.stage{flex-direction:column;height:78dvh!important;min-height:520px;border-radius:0}.remote-wrap,.local-wrap{width:100%!important;height:50%!important}.controls{top:calc(78dvh + 8px);left:8px;width:calc(100% - 16px);height:16dvh;grid-template-columns:repeat(3,1fr)}.side{margin-top:calc(16dvh + 18px);grid-template-columns:1fr;padding:0 10px}}
