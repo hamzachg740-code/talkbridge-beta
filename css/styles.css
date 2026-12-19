@@ -101,3 +101,9 @@ body{background:#eef1f4;color:#1f2937}.topbar{background:#fff;border-bottom:1px 
 .carousel{background:#f05a28;color:#fff;text-align:center;padding:70px 20px}.carousel h2{font-size:52px}.dots{letter-spacing:8px}
 .mainnav a{color:#222;text-decoration:none}.mainnav a:first-of-type{color:#16a34a;border-bottom:3px solid #16a34a}
 .info{max-width:900px;margin:0 auto;padding:56px 20px;color:#222}.info h2{font-size:32px}
+body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
+.aboutband{background:#f26522;color:#fff;padding:56px 5vw;text-align:left}.aboutband h2{font-size:50px}.aboutband p{font-size:18px;line-height:1.55}.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:36px;margin:36px 0}.cols3 h3{font-size:26px}
+.q{background:#f26522;color:#fff;font-weight:700;border-radius:16px;padding:14px 18px;margin:22px 0 8px 18%;font-size:17px}
+.a{background:#fff;color:#444;border-radius:16px;padding:14px 18px;margin-right:18%;font-size:16px;line-height:1.5;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.whygrid{display:grid;grid-template-columns:55% 40%;gap:5%;align-items:start}.rules h3{color:#f26522;font-size:21px}.rules li{font-size:17px;line-height:1.5}
+@media(max-width:760px){.cols3,.whygrid{grid-template-columns:1fr}.aboutband h2{font-size:36px}}
