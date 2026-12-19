@@ -49,3 +49,21 @@ body{background:#eef1f4;color:#1f2937}.topbar{background:#fff;border-bottom:1px 
 .status{top:auto;bottom:14px}
 @media(max-width:760px){.app{padding:0}.stage{flex-direction:column;height:78dvh!important;min-height:520px;border-radius:0}.remote-wrap,.local-wrap{width:100%!important;height:50%!important}.controls{top:calc(78dvh + 8px);left:8px;width:calc(100% - 16px);height:16dvh;grid-template-columns:repeat(3,1fr)}.side{margin-top:calc(16dvh + 18px);grid-template-columns:1fr;padding:0 10px}}
 .card{background:#fff;color:#111827;border-color:#e5e7eb}.rules,label,.muted{color:#374151}input,select{background:#fff;color:#111827;border-color:#d1d5db}.btn{color:#111827}.ghost{color:#111827}.pill{background:#eef2ff;color:#374151}
+/* v15 fix: v13/v14 controls sat below .stage (top:72dvh) while .stage had overflow:hidden, so Start/Next/Stop were clipped after sign-in. Also restore mic/cam/Report/Block hidden in v13. */
+.stage{overflow:visible!important}
+.remote-wrap{border-radius:16px 0 0 16px;overflow:hidden}
+.local-wrap{border-radius:0 16px 16px 0;overflow:hidden}
+.controls{grid-template-columns:repeat(12,1fr)!important;grid-template-rows:1fr 44px;height:calc(22dvh + 54px)!important}
+#previewBtn{display:none!important}
+#micBtn,#camBtn,#reportBtn,#blockBtn{display:block!important;font-size:14px!important;background:#fff;color:#111827;border:1px solid #d1d5db}
+#reportBtn,#blockBtn{background:#fff1f2;color:#9f1239}
+#startBtn{grid-column:span 4;order:1}#nextBtn{grid-column:span 4;order:2}#stopBtn{grid-column:span 4;order:3}
+#micBtn{grid-column:span 3;order:4}#camBtn{grid-column:span 3;order:5}#reportBtn{grid-column:span 3;order:6}#blockBtn{grid-column:span 3;order:7}
+.side{margin-top:calc(22dvh + 84px)!important}
+@media(max-width:760px){
+.remote-wrap{border-radius:0}.local-wrap{border-radius:0}
+.controls{height:calc(16dvh + 54px)!important;grid-template-columns:repeat(12,1fr)!important}
+.controls .btn{font-size:20px}
+#micBtn,#camBtn,#reportBtn,#blockBtn{font-size:12px!important;padding:6px 2px}
+.side{margin-top:calc(16dvh + 72px)!important}
+}
