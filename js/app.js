@@ -238,3 +238,5 @@ document.getElementById('countryTile')?.addEventListener('change',e=>{const p=do
 (function(){var iam=document.getElementById('iamTile');if(iam){var saved=localStorage.getItem('talkbridge-iam');if(saved)iam.value=saved;iam.addEventListener('change',function(){localStorage.setItem('talkbridge-iam',iam.value);});}
 function sync(){[['startBtn','startBtn2'],['stopBtn','stopBtn2'],['reportBtn','reportBtn2'],['blockBtn','blockBtn2']].forEach(function(p){var a=document.getElementById(p[0]),b=document.getElementById(p[1]);if(a&&b)b.disabled=a.disabled;});}
 sync();setInterval(sync,500);})();
+// auto-off camera/mic on login until Start
+window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.enabled=false)}catch(e){}});
