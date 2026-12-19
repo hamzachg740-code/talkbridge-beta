@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const els = {
     setupBanner: $("setupBanner"), ageGate: $("ageGate"), authCard: $("authCard"), appCard: $("appCard"),
-    ageConfirm: $("ageConfirm"), enterBtn: $("enterBtn"),
+    ageConfirm: null, enterBtn: null,
     email: $("email"), password: $("password"), signInBtn: $("signInBtn"), signUpBtn: $("signUpBtn"), googleBtn: $("googleBtn"),
     signOutBtn: $("signOutBtn"), authStatus: $("authStatus"), status: $("status"),
     localPreview: $("localPreview"), remoteVideo: $("remoteVideo"), remotePlaceholder: $("remotePlaceholder"), partnerLabel: $("partnerLabel"),
@@ -48,13 +48,6 @@
     });
   }
 
-  els.ageConfirm.addEventListener("change", () => { els.enterBtn.disabled = !els.ageConfirm.checked; });
-  els.enterBtn.addEventListener("click", async () => {
-    show(els.ageGate, false);
-    if (!configured) { show(els.appCard, true); els.startBtn.disabled = true; setStatus("Preview-only mode: add real Firebase/LiveKit config to enable matching."); return; }
-    show(els.authCard, true);
-    if (user) await verifyInviteAndOpen();
-  });
 
   async function verifyInviteAndOpen() {
     if (!user) return false;
