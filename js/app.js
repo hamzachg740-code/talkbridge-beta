@@ -5,7 +5,7 @@
   const els = {
     setupBanner: $("setupBanner"), ageGate: $("ageGate"), authCard: $("authCard"), appCard: $("appCard"),
     ageConfirm: null, enterBtn: null,
-    email: $("email"), password: $("password"), signInBtn: $("signInBtn"), signUpBtn: $("signUpBtn"), googleBtn: $("googleBtn"),
+    email: $("email"), password: $("password"), signInBtn: $("signInBtn"), signUpBtn: $("signUpBtn"), googleBtn: $("googleBtn"), fbBtn: $("fbBtn"),
     signOutBtn: $("signOutBtn"), authStatus: $("authStatus"), status: $("status"),
     localPreview: $("localPreview"), remoteVideo: $("remoteVideo"), remotePlaceholder: $("remotePlaceholder"), partnerLabel: $("partnerLabel"),
     previewBtn: $("previewBtn"), micBtn: $("micBtn"), camBtn: $("camBtn"), startBtn: $("startBtn"), nextBtn: $("nextBtn"), stopBtn: $("stopBtn"),
@@ -64,6 +64,7 @@
   const validEmail = () => { const e = cleanEmail(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) { alert("Please enter a correct email like you@gmail.com — no spaces."); els.email.focus(); return null; } if (els.password.value.length < 6) { alert("Password must be at least 6 characters."); return null; } return e; };
   els.signInBtn.onclick = async () => { const e = validEmail(); if (!e) return; try { await auth.signInWithEmailAndPassword(e, els.password.value); await verifyInviteAndOpen(); } catch (err) { alert(err.message); } };
   els.signUpBtn.onclick = async () => { const e = validEmail(); if (!e) return; try { await auth.createUserWithEmailAndPassword(e, els.password.value); await verifyInviteAndOpen(); } catch (err) { alert(err.message); } };
+  els.fbBtn.onclick = async () => { try { await auth.signInWithPopup(new firebase.auth.FacebookAuthProvider()); await verifyInviteAndOpen(); } catch(e){ alert("Facebook sign-in is not enabled yet. Use Google or email."); } };
   els.googleBtn.onclick = async () => { try { await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); await verifyInviteAndOpen(); } catch (e) { alert(e.message); } };
   els.signOutBtn.onclick = async () => { await stopAll(false); if (auth) await auth.signOut(); location.reload(); };
 
