@@ -232,3 +232,4 @@
 
 // click-next: tap stage = next partner
 document.querySelector('.stage')?.addEventListener('click',e=>{if(e.target.closest('button,select,a'))return; const n=document.getElementById('nextBtn'); if(n&&!n.disabled)n.click();});
+document.getElementById('countryTile')?.addEventListener('change',e=>{const p=document.getElementById('partnerCountry'); if(p)p.value=e.target.value==='Any country'?'any':e.target.value;});
