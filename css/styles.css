@@ -24,3 +24,14 @@ main{max-width:1180px;margin:0 auto;padding:20px}.card{background:#141d3d;border
 /* v11 exact equal split */
 .stage{display:block!important;height:calc(100dvh - 76px)!important;min-height:520px}
 .remote-wrap,.local-wrap{height:50%!important;width:100%!important}
+/* v12 OmeTV-style interface (original branding) */
+body{background:#000}.topbar{padding:8px 14px;background:#0f172a}.logo{width:36px;height:36px;border-radius:10px}
+main{max-width:none;padding:0}.stage{height:calc(100dvh - 54px)!important;min-height:480px;border:0;border-radius:0}
+.controls{bottom:22px;background:rgba(0,0,0,.45);padding:8px;gap:8px}
+.controls .btn{border-radius:999px;padding:14px 20px;font-size:16px}
+#startBtn{background:#22c55e;color:#fff;min-width:130px}#nextBtn{background:#2563eb;color:#fff;min-width:110px}#stopBtn{background:#dc2626;color:#fff}
+#previewBtn,#micBtn,#camBtn,#reportBtn,#blockBtn{padding:12px 14px;font-size:14px}
+.video-label{font-size:14px;padding:7px 12px}.status{top:54%;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
+.swipe-hint{top:12px;right:12px}
+.side{max-width:900px;margin:16px auto;padding:0 14px 24px}
+@media(max-width:640px){.controls{width:98%;flex-wrap:wrap;border-radius:24px}.controls .btn{padding:12px 14px;font-size:15px}#startBtn{min-width:110px}.brand small{display:none}}
