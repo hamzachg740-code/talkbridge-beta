@@ -317,3 +317,4 @@ window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.
   function syncIam(){if(iamIcon&&iam)iamIcon.textContent=iam.value==="Girl"?"👧":iam.value==="Couple"?"👫":"👦";}
   if(iam){iam.addEventListener("change",syncIam);syncIam();}
 })();
+setTimeout(()=>{let a=document.getElementById('authCard');if(a&&a.style.display!=='none')a.style.visibility='visible'},1200);
