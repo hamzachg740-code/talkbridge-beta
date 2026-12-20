@@ -190,3 +190,4 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 #signOutBtn{display:none!important}
 @media(max-width:760px){.remote-wrap{min-height:300px}.placeholder{transform:translateY(-40px) scale(.85)}}
 @media(max-width:760px){.big-tv{transform:scale(.65);margin:-30px auto -20px}.big-logo-name{font-size:28px}.active-users{display:block!important}}
+@media(max-width:760px){.stage{display:flex!important;flex-direction:column!important;height:62vh!important}.remote-wrap,.local-wrap{flex:1 1 50%!important;height:50%!important;width:100%!important}}
