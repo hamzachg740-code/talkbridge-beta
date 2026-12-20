@@ -43,8 +43,17 @@
     auth.onAuthStateChanged(async (u) => {
       user = u;
       els.authStatus.textContent = u ? ("Signed in: " + (u.email || u.uid.slice(0, 8))) : "Not signed in";
-      
-      if (u && !inviteVerified) { verifyInviteAndOpen(); }
+      if (u) {
+        // Logged in: sign-in popup never shows, not even briefly.
+        show(els.authCard, false);
+        if (!inviteVerified) { verifyInviteAndOpen(); }
+      } else {
+        // New / not-registered visitor: only now show sign-in.
+        inviteVerified = false;
+        show(els.appCard, false);
+        els.authCard.style.visibility = "visible";
+        show(els.authCard, true);
+      }
     });
   }
 
@@ -339,5 +348,3 @@ window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.
   function syncIam(){if(iamIcon&&iam)iamIcon.textContent=iam.value==="Girl"?"👧":iam.value==="Couple"?"👫":"👦";}
   if(iam){iam.addEventListener("change",syncIam);syncIam();}
 })();
-setTimeout(()=>{let a=document.getElementById('authCard'),app=document.getElementById('appCard');if(a&&app&&getComputedStyle(app).display==='none')a.style.visibility='visible'},2500);
-setInterval(()=>{let a=document.getElementById('authCard'),app=document.getElementById('appCard');if(a&&app&&app.style.display!=='none'&&getComputedStyle(app).display!=='none'){a.style.display='none'}},500);
