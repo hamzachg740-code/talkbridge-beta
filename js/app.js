@@ -232,7 +232,6 @@
 
 // click-next: tap stage = next partner
 document.querySelector('.stage')?.addEventListener('click',e=>{if(e.target.closest('button,select,a'))return; const n=document.getElementById('nextBtn'); if(n&&!n.disabled)n.click();});
-document.getElementById('countryTile')?.addEventListener('change',e=>{const p=document.getElementById('partnerCountry'); if(p)p.value=e.target.value==='Any country'?'any':e.target.value;});
 
 // v43: I am tile saves choice; Start/Stop/Report/Block tiles mirror real button state
 (function(){var iam=document.getElementById('iamTile');if(iam){var saved=localStorage.getItem('talkbridge-iam');if(saved)iam.value=saved;iam.addEventListener('change',function(){localStorage.setItem('talkbridge-iam',iam.value);});}
@@ -240,7 +239,81 @@ function sync(){[['startBtn','startBtn2'],['stopBtn','stopBtn2'],['reportBtn','r
 sync();setInterval(sync,500);})();
 // auto-off camera/mic on login until Start
 window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.enabled=false)}catch(e){}});
-// country picker full list
-document.getElementById('countryTile')?.addEventListener('click',e=>{e.preventDefault()});
-const COUNTRIES=["Any country","Pakistan","India","Bangladesh","United States","United Kingdom","Canada","Australia","Germany","France","Italy","Spain","Netherlands","Turkey","Saudi Arabia","UAE","Qatar","Kuwait","Malaysia","Indonesia","Philippines","Thailand","Vietnam","China","Japan","South Korea","Russia","Ukraine","Poland","Brazil","Mexico","Argentina","South Africa","Nigeria","Egypt","Morocco","Algeria","Iraq","Iran","Afghanistan","Nepal","Sri Lanka","Myanmar","Cambodia","Singapore","New Zealand","Ireland","Sweden","Norway","Denmark","Finland","Portugal","Greece","Romania","Czech Republic","Hungary","Austria","Switzerland","Belgium","Colombia","Chile","Peru","Venezuela","Kenya","Ghana","Ethiopia"];
-document.querySelectorAll('.select-tile')[0]?.addEventListener('click',e=>{e.preventDefault();let m=document.createElement('div');m.style='position:fixed;inset:0;background:#0008;z-index:99;display:flex;align-items:center;justify-content:center';m.innerHTML='<div style="background:#fff;width:min(520px,92vw);max-height:80vh;overflow:auto;border-radius:16px;padding:16px"><h3>Country</h3><input id=cs placeholder=Search style="width:100%;padding:10px;margin:8px 0"><div id=cl></div></div>';document.body.appendChild(m);const list=m.querySelector('#cl');const render=q=>list.innerHTML=COUNTRIES.filter(c=>c.toLowerCase().includes(q)).map(c=>`<button style="display:block;width:100%;text-align:left;padding:10px;border:0;background:#fff;cursor:pointer">${c}</button>`).join('');render('');m.querySelector('#cs').oninput=e=>render(e.target.value.toLowerCase());list.onclick=e=>{if(e.target.tagName=='BUTTON'){let s=document.getElementById('countryTile');s.innerHTML=`<option>${e.target.textContent}</option>`;s.dispatchEvent(new Event('change'));m.remove()}};m.onclick=e=>{if(e.target==m)m.remove()}});
+// v54: OmeTV-style country picker — every country, flag on each row,
+// selected tick, tile flag updates, partner-country filter really syncs
+// (v53 listed ~65 plain names, kept the Pakistan flag, and setting a
+// country missing from the small partner select silently cleared it).
+(function(){
+  var CODES=("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW").split(" ");
+  var names; try{names=new Intl.DisplayNames(["en"],{type:"region"});}catch(e){}
+  function flag(code){return code.split("").map(function(c){return String.fromCodePoint(127397+c.charCodeAt(0));}).join("");}
+  var COUNTRIES=[{name:"Any country",flag:"🌍"}].concat(CODES.map(function(code){
+    var name=code; try{name=names.of(code)||code;}catch(e){}
+    return {name:name,flag:flag(code)};
+  }).sort(function(a,b){return a.name.localeCompare(b.name);}));
+  var tile=document.getElementById("countryTile");
+  var tileBox=tile?tile.closest(".select-tile"):null;
+  var tileIcon=tileBox?tileBox.querySelector(".tile-icon"):null;
+  function ensureOption(sel,value,label){
+    if(!sel)return;
+    for(var i=0;i<sel.options.length;i++){if(sel.options[i].value===value)return;}
+    var o=document.createElement("option");o.value=value;o.textContent=label||value;sel.appendChild(o);
+  }
+  function applyCountry(c){
+    if(tile){ensureOption(tile,c.name,c.name);tile.value=c.name;}
+    if(tileIcon)tileIcon.textContent=c.flag;
+    var p=document.getElementById("partnerCountry");
+    var v=c.name==="Any country"?"any":c.name;
+    ensureOption(p,v,c.name); if(p)p.value=v;
+    try{localStorage.setItem("talkbridge-country",c.name);}catch(e){}
+  }
+  // restore last choice (default Pakistan, as the tile shows)
+  var saved=null; try{saved=localStorage.getItem("talkbridge-country");}catch(e){}
+  var initial=COUNTRIES.filter(function(c){return c.name===(saved||"Pakistan");})[0]||COUNTRIES[0];
+  applyCountry(initial);
+  if(tile)tile.addEventListener("click",function(e){e.preventDefault();});
+  if(!tileBox)return;
+  tileBox.addEventListener("click",function(e){
+    e.preventDefault();
+    var current=tile?tile.value:"Pakistan";
+    var m=document.createElement("div");
+    m.setAttribute("role","dialog");m.setAttribute("aria-label","Country");
+    m.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:999;display:flex;align-items:center;justify-content:center;padding:14px";
+    m.innerHTML='<div style="background:#fff;width:min(440px,94vw);max-height:84dvh;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.35);font-family:inherit">'
+      +'<div style="display:flex;align-items:center;justify-content:space-between;padding:16px 18px 8px"><h3 style="margin:0;font-size:20px;color:#222">Country</h3>'
+      +'<button type="button" data-close aria-label="Close" style="border:0;background:#f1f1f1;width:34px;height:34px;border-radius:50%;font-size:17px;cursor:pointer;color:#333">✕</button></div>'
+      +'<div style="padding:4px 18px 12px"><input data-search type="search" placeholder="Search country" style="width:100%;box-sizing:border-box;padding:11px 13px;border:1px solid #ddd;border-radius:11px;font-size:15px;outline:none"></div>'
+      +'<div data-list style="overflow:auto;padding:0 8px 10px"></div></div>';
+    document.body.appendChild(m);
+    var list=m.querySelector("[data-list]"),search=m.querySelector("[data-search]");
+    function render(q){
+      var rows=COUNTRIES.filter(function(c){return c.name.toLowerCase().indexOf(q)>-1;});
+      list.innerHTML=rows.length?rows.map(function(c){
+        var sel=c.name===current;
+        return '<button type="button" data-name="'+c.name.replace(/"/g,"&quot;")+'" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 12px;border:0;border-radius:11px;background:'+(sel?"#eaf7f3":"#fff")+';cursor:pointer;font-size:16px;color:#222">'
+          +'<span style="font-size:22px;line-height:1;width:30px;text-align:center">'+c.flag+'</span>'
+          +'<span style="flex:1">'+c.name+'</span>'
+          +(sel?'<span style="color:#0a9d6c;font-weight:700">✓</span>':"")+"</button>";
+      }).join(""):'<p style="padding:14px;color:#777;margin:0">No country found</p>';
+    }
+    render("");
+    var selBtn=list.querySelector('[data-name="'+current.replace(/"/g,'\\"')+'"]');
+    if(selBtn)selBtn.scrollIntoView({block:"center"});
+    search.addEventListener("input",function(){render(search.value.trim().toLowerCase());});
+    function close(){m.remove();document.removeEventListener("keydown",onKey);}
+    function onKey(ev){if(ev.key==="Escape")close();}
+    document.addEventListener("keydown",onKey);
+    m.addEventListener("click",function(ev){
+      if(ev.target===m||ev.target.closest("[data-close]")){close();return;}
+      var b=ev.target.closest("[data-name]"); if(!b)return;
+      var c=COUNTRIES.filter(function(x){return x.name===b.getAttribute("data-name");})[0];
+      if(c)applyCountry(c);
+      close();
+    });
+  });
+  // I am tile icon follows the choice
+  var iam=document.getElementById("iamTile");
+  var iamIcon=iam&&iam.closest(".select-tile")?iam.closest(".select-tile").querySelector(".tile-icon"):null;
+  function syncIam(){if(iamIcon&&iam)iamIcon.textContent=iam.value==="Girl"?"👧":iam.value==="Couple"?"👫":"👦";}
+  if(iam){iam.addEventListener("change",syncIam);syncIam();}
+})();
