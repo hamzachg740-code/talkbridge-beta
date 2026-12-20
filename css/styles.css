@@ -170,3 +170,5 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 .auth-split{border-radius:18px;overflow:hidden;background:#fff}
 .auth-split button{height:56px;border-radius:10px;font-size:18px;font-weight:700}
 .auth-panel,.auth-right{background:#fff!important;opacity:1!important;color:#111}
+#authCard .auth-form{background:#fff!important;opacity:1!important;color:#111}
+#authCard{visibility:hidden}
