@@ -57,7 +57,29 @@
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     }, { merge: true });
     show(els.authCard, false); show(els.appCard, true); setStatus("Camera off. Press Start.");
+    startActiveUsersCount();
     return true;
+  }
+
+  // v68: real active-users count = signed-in viewer + fresh queue entries. Never a fake number.
+  let activeUsersUnsub = null;
+  function startActiveUsersCount() {
+    const el = document.getElementById("activeUsers");
+    if (!el || !db || activeUsersUnsub) return;
+    activeUsersUnsub = db.collection("queue").onSnapshot((snap) => {
+      const now = Date.now();
+      const ids = new Set();
+      if (user) ids.add(user.uid);
+      snap.forEach((doc) => {
+        const d = doc.data() || {};
+        if (d.heartbeatAt && now - d.heartbeatAt > 90000) return; // stale/ghost entry
+        ids.add(d.uid || doc.id);
+      });
+      const n = Math.max(1, ids.size);
+      el.textContent = String(n);
+      const label = document.getElementById("activeUsersLabel");
+      if (label) label.textContent = n === 1 ? "user" : "users";
+    }, () => { el.textContent = "1"; });
   }
 
   const cleanEmail = () => els.email.value.trim().toLowerCase().replace(/\s+/g, "");
