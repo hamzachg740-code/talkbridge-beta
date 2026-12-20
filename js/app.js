@@ -318,3 +318,4 @@ window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.
   if(iam){iam.addEventListener("change",syncIam);syncIam();}
 })();
 setTimeout(()=>{let a=document.getElementById('authCard');if(a&&a.style.display!=='none')a.style.visibility='visible'},1200);
+setInterval(()=>{let a=document.getElementById('authCard'),app=document.getElementById('appCard');if(a&&app&&app.style.display!=='none'&&getComputedStyle(app).display!=='none'){a.style.display='none'}},500);
