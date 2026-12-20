@@ -201,3 +201,4 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 }
 @media(max-width:760px){.big-tv{transform:scale(.55)!important;margin:-18px auto -26px!important}}
 @media(max-width:760px){.stage{height:82dvh!important}}
+#authCard{visibility:hidden}
