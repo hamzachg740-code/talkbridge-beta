@@ -63,7 +63,7 @@
   const cleanEmail = () => els.email.value.trim().toLowerCase().replace(/\s+/g, "");
   const validEmail = () => { const e = cleanEmail(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) { alert("Please enter a correct email like you@gmail.com — no spaces."); els.email.focus(); return null; } if (els.password.value.length < 6) { alert("Password must be at least 6 characters."); return null; } return e; };
   els.fbBtn.onclick = async () => { try { await auth.signInWithPopup(new firebase.auth.FacebookAuthProvider()); await verifyInviteAndOpen(); } catch(e){ alert("Facebook sign-in is being connected. Please use Continue with Google for now."); } };
-  els.googleBtn.onclick = async () => { try { await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); await verifyInviteAndOpen(); } catch (e) { alert("Google sign-in could not open. Please try again."); } };
+  els.googleBtn.onclick = async () => { try { await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider()); await verifyInviteAndOpen(); } catch (e) { alert("Google error: "+e.code+" "+e.message); } };
   els.signOutBtn.onclick = async () => { await stopAll(false); if (auth) await auth.signOut(); location.reload(); };
 
   els.previewBtn.onclick = async () => {
