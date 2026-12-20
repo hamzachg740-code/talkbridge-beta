@@ -159,3 +159,5 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 .select-tile select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .tile-icon{position:absolute;right:14px;top:42px;font-size:34px;background:#f1f5f9;border-radius:50%;width:52px;height:52px;display:flex;align-items:center;justify-content:center}
 .startnotice{width:50%;background:transparent;border:0;box-shadow:none;padding:6px 0}
+@media(max-width:760px){.tiles4{width:100%!important;grid-template-columns:1fr 1fr!important}.tile{min-height:84px}.startnotice{width:100%}.nav{flex-wrap:wrap}}
+.pane .tag,.status{color:#fff!important;background:#000a}
