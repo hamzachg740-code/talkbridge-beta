@@ -161,3 +161,5 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 .startnotice{width:50%;background:transparent;border:0;box-shadow:none;padding:6px 0}
 @media(max-width:760px){.tiles4{width:100%!important;grid-template-columns:1fr 1fr!important}.tile{min-height:84px}.startnotice{width:100%}.nav{flex-wrap:wrap}}
 .pane .tag,.status{color:#fff!important;background:#000a}
+.auth-card,.authwrap{width:min(860px,94vw)!important;min-height:455px;margin:auto}
+@media(max-width:760px){.auth-card,.authwrap{min-height:auto}}
