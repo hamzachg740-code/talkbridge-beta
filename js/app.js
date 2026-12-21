@@ -143,8 +143,6 @@
       const other = doc.data();
       if (other.uid === user.uid || other.status !== "waiting" || blocked.has(other.uid)) continue;
       if (other.heartbeatAt && Date.now() - other.heartbeatAt > 10 * 60 * 1000) continue; // ghost queue entry
-      if (f.partnerCountry !== "any" && other.country !== f.partnerCountry) continue;
-      if (other.partnerCountry && other.partnerCountry !== "any" && other.partnerCountry !== f.country) continue;
       const roomId = [user.uid, other.uid].sort().join("_") + "_" + Date.now();
       const claimed = await db.runTransaction(async (tx) => {
         const otherRef = db.collection("queue").doc(other.uid);
