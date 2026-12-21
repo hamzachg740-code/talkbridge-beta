@@ -137,6 +137,7 @@
       });
 
     // Try to claim a waiting partner. Transaction prevents two rooms for same partner in normal cases.
+    for(let attempt=0; attempt<30 && searching; attempt++){
     const candidates = await db.collection("queue").where("matchKey", "==", key).limit(25).get();
     for (const doc of candidates.docs) {
       const other = doc.data();
@@ -160,7 +161,9 @@
       }).catch(() => false);
       if (claimed) { try { await enterRoom(roomId, { participants: [user.uid, other.uid] }); } catch(e){ setStatus("Call error: "+e.message); } return; }
     }
-    setStatus("No partner yet. Keep waiting, change country, or Stop.");
+    await new Promise(r=>setTimeout(r,3000));
+    }
+    if(searching)setStatus("No partner yet. Keep waiting, change country, or Stop.");
   }
 
   async function fetchLiveKitToken(roomId) {
