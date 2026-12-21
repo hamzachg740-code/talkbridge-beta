@@ -112,13 +112,15 @@
     return new Set(snap.docs.map(d => d.id));
   }
 
+  const deviceId = Math.random().toString(36).slice(2) + Date.now().toString(36);
   async function joinQueueAndMatch() {
+    if (searching) return;
     if (!configured || !user || !inviteVerified) { setStatus("Sign in first."); return; }
     if (!previewStream) await els.previewBtn.onclick();
     searching = true; searchStartedAt = Date.now(); els.startBtn.disabled = true; els.stopBtn.disabled = false;
     const f = filters(); const key = matchKey(f); const blocked = await blockedUids();
     const myQueueRef = db.collection("queue").doc(user.uid);
-    await myQueueRef.set({ uid: user.uid, ...f, matchKey: key, status: "waiting", createdAt: firebase.firestore.FieldValue.serverTimestamp(), heartbeatAt: Date.now() });
+    await myQueueRef.set({ uid: user.uid, deviceId, ...f, matchKey: key, status: "waiting", createdAt: firebase.firestore.FieldValue.serverTimestamp(), heartbeatAt: Date.now() });
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     heartbeatTimer = setInterval(() => { if (searching) myQueueRef.update({ heartbeatAt: Date.now() }).catch(() => {}); }, 20000);
     setStatus("Searching for a partner…");
@@ -136,8 +138,21 @@
         if (doc && searching) { try { await enterRoom(doc.id, doc.data()); } catch(e){ setStatus("Call error: "+e.message); } }
       });
 
+    if (queueUnsub) queueUnsub();
+    queueUnsub = myQueueRef.onSnapshot(async (snap) => {
+      const d = snap.data(); if (!d || !searching) return;
+      if (d.deviceId && d.deviceId !== deviceId) {
+        setStatus("Same account on both devices cannot match. Sign in with a different Google account on one device, then press Start on both.");
+        return;
+      }
+      if (d.status === "matched" && d.roomId && d.roomId !== currentRoomId) {
+        try { const roomSnap = await db.collection("rooms").doc(d.roomId).get(); await enterRoom(d.roomId, roomSnap.exists ? roomSnap.data() : { participants: [user.uid] }); }
+        catch(e){ setStatus("Call error: " + e.message); }
+      }
+    }, (e) => setStatus("Queue error: " + e.message));
+
     // Try to claim a waiting partner. Transaction prevents two rooms for same partner in normal cases.
-    for(let attempt=0; attempt<30 && searching; attempt++){
+    for(let attempt=0; searching; attempt++){
     const candidates = await db.collection("queue").where("matchKey", "==", key).limit(25).get();
     for (const doc of candidates.docs) {
       const other = doc.data();
@@ -156,12 +171,12 @@
           status: "active", createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
         return true;
-      }).catch(() => false);
+      }).catch((e) => { setStatus("Matching check: " + e.message + " — still searching…"); return false; });
       if (claimed) { try { await enterRoom(roomId, { participants: [user.uid, other.uid] }); } catch(e){ setStatus("Call error: "+e.message); } return; }
     }
     await new Promise(r=>setTimeout(r,3000));
     }
-    if(searching)setStatus("No partner yet. Keep waiting, change country, or Stop.");
+    if(searching)setStatus("Still searching… press Stop to cancel.");
   }
 
   async function fetchLiveKitToken(roomId) {
