@@ -52,6 +52,7 @@
         inviteVerified = false;
         localVoiceCleanup("");
         localPhase2Cleanup();
+        localPhase3Cleanup();
         show(els.appCard, false);
         els.authCard.style.visibility = "visible";
         show(els.authCard, true);
@@ -72,6 +73,8 @@
     startVoiceRoomList();
     ensurePublicProfile().catch(() => {});
     startOwnProfileListener();
+    ensureWallet().then(() => startWalletListener()).catch(() => startWalletListener());
+    startWeeklyGiftBoard();
     return true;
   }
 
@@ -347,7 +350,7 @@
       btn.classList.toggle("active", which === name);
       btn.setAttribute("aria-selected", String(which === name));
     });
-    if (which === "voice" && user && db) startVoiceRoomList();
+    if (which === "voice" && user && db) { startVoiceRoomList(); startWeeklyGiftBoard(); }
     if (which === "moments" && user && db) startMomentsFeed();
   }
   if (vEls.tabVideoBtn) vEls.tabVideoBtn.onclick = () => showTab("video");
@@ -487,6 +490,7 @@
       }, (e) => setRoomStatus("Room error: " + e.message));
 
       subscribeVoiceChat(roomId);
+      subscribeRoomGifts(roomId);
       refreshFollowState().catch(() => {});
       if (isVoiceHost(data)) startVoiceHeartbeat();
       show(vEls.voiceHome, false); show(vEls.voiceRoomScreen, true);
@@ -524,6 +528,7 @@
     if (voiceHeartbeatTimer) { clearInterval(voiceHeartbeatTimer); voiceHeartbeatTimer = null; }
     if (voiceRoomUnsub) { voiceRoomUnsub(); voiceRoomUnsub = null; }
     if (voiceMsgUnsub) { voiceMsgUnsub(); voiceMsgUnsub = null; }
+    cleanupRoomGifts();
     voiceAudioEls.forEach(el => { try { el.pause(); el.srcObject = null; el.remove(); } catch (_) {} });
     voiceAudioEls = [];
     if (voiceLKRoom) { try { voiceLKRoom.disconnect(); } catch (_) {} voiceLKRoom = null; }
@@ -752,6 +757,8 @@
     show(vEls.vrEndBtn, host);
     show(vEls.vrLeaveBtn, !host);
     renderFollowBtn();
+    const gp = document.getElementById("giftPanel");
+    if (gp && !gp.classList.contains("hidden")) renderGiftPanelOptions();
   }
 
   // --- Free in-room text chat: latest 50, author name shown, escaped ---
@@ -940,6 +947,8 @@
     pEls.profileHeading.textContent = isOwn ? "My Profile" : "Profile";
     pEls.profileMomentsTitle.textContent = isOwn ? "My moments" : name + "'s moments";
     show(pEls.profileEditCard, isOwn);
+    const wc = document.getElementById("walletCard");
+    if (wc) show(wc, isOwn);
     show(pEls.profileFollowBtn, !isOwn);
     if (!isOwn) pEls.profileFollowBtn.textContent = viewingFollowing ? "Following ✓" : "Follow";
   }
@@ -1252,6 +1261,432 @@
     } catch (e) { setMomentsStatus("Post error: " + e.message); }
     finally { pEls.momentPostBtn.disabled = false; }
   };
+
+  // ===== v89 Phase 3A: Free-coin gifts (test coins only, NO real money) =====
+  // FREE test coins only. There is no buy flow; packs are disabled "Coming
+  // soon". Balances are client-maintained Firestore transactions, beta-grade
+  // and NOT safe for real money: rules restrict each write to catalog-shaped
+  // deltas, but a modified client could repeat legal-shaped writes. A server
+  // ledger (worker/Cloud Functions) is required before any paid coins (3B).
+  // Test Diamonds have no cash value and cannot be withdrawn.
+  const GIFTS = [
+    { id: "rose", name: "Rose", emoji: "🌹", coins: 10 },
+    { id: "chai", name: "Chai", emoji: "☕", coins: 20 },
+    { id: "heart", name: "Heart", emoji: "❤️", coins: 50 },
+    { id: "mic-star", name: "Mic Star", emoji: "⭐", coins: 100 },
+    { id: "crown", name: "Crown", emoji: "👑", coins: 500 },
+    { id: "bridge-trophy", name: "Bridge Trophy", emoji: "🏆", coins: 1000 }
+  ];
+  const gEls = {
+    walletBar: $("walletBar"), walletPillCoins: $("walletPillCoins"),
+    walletPillDiamonds: $("walletPillDiamonds"), walletCard: $("walletCard"),
+    walletCoins: $("walletCoins"), walletDiamonds: $("walletDiamonds"),
+    walletTotalGifted: $("walletTotalGifted"), walletTotalReceived: $("walletTotalReceived"),
+    walletCheckinBtn: $("walletCheckinBtn"), walletStatus: $("walletStatus"),
+    walletHistory: $("walletHistory"), weeklyGiftBoard: $("weeklyGiftBoard"),
+    vrGiftBtn: $("vrGiftBtn"), giftPanel: $("giftPanel"),
+    giftReceiver: $("giftReceiver"), giftGrid: $("giftGrid"),
+    giftConfirmText: $("giftConfirmText"), giftSendBtn: $("giftSendBtn"),
+    giftCancelBtn: $("giftCancelBtn"), giftAnimation: $("giftAnimation"),
+    giftAnimationEmoji: $("giftAnimationEmoji"), giftAnimationText: $("giftAnimationText"),
+    roomGiftBoard: $("roomGiftBoard"), vrGiftFeed: $("vrGiftFeed")
+  };
+  let myWallet = null, walletUnsub = null, ledgerUnsub = null;
+  let weeklyGiftUnsub = null, roomGiftUnsub = null, roomGiftDocs = [];
+  let giftSelectedId = "rose", giftSending = false, giftAnimTimer = null;
+  let roomGiftFirstSnap = true;
+  const seenGiftEventIds = new Set();
+
+  function setWalletStatus(t) { if (gEls.walletStatus) gEls.walletStatus.textContent = t || ""; }
+  function giftById(id) { return GIFTS.find(g => g.id === id) || GIFTS[0]; }
+  function todayPKT() {
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit"
+      }).format(new Date());
+    } catch (_) {
+      const d = new Date();
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+        "-" + String(d.getDate()).padStart(2, "0");
+    }
+  }
+  function startOfTodayPKTms() {
+    const parts = todayPKT().split("-").map(Number);
+    return Date.UTC(parts[0], parts[1] - 1, parts[2]) - 5 * 60 * 60 * 1000; // PKT = UTC+5
+  }
+  function eventMs(d) {
+    const c = d && d.createdAt;
+    if (c && c.toMillis) return c.toMillis();
+    return 0;
+  }
+
+  // --- Wallet: create with 100 welcome free coins + ledger entry ---
+  async function ensureWallet() {
+    if (!user || !db) return;
+    const ref = db.collection("wallets").doc(user.uid);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists) return;
+      tx.set(ref, {
+        uid: user.uid, coins: 100, diamonds: 0, lastCheckinDate: "",
+        totalGifted: 0, totalReceived: 0,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      tx.set(ref.collection("ledger").doc("welcome"), {
+        delta: 100, currency: "coins", reason: "welcome", giftId: "", otherUid: "",
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    });
+  }
+  function renderWallet() {
+    const w = myWallet || {};
+    const coins = Math.max(0, Number(w.coins) || 0);
+    const diamonds = Math.max(0, Number(w.diamonds) || 0);
+    if (gEls.walletPillCoins) gEls.walletPillCoins.textContent = "🪙 " + coins + " free coins";
+    if (gEls.walletPillDiamonds) gEls.walletPillDiamonds.textContent = "💎 " + diamonds + " test Diamonds";
+    if (gEls.walletCoins) gEls.walletCoins.textContent = String(coins);
+    if (gEls.walletDiamonds) gEls.walletDiamonds.textContent = String(diamonds);
+    if (gEls.walletTotalGifted) gEls.walletTotalGifted.textContent =
+      String(Math.max(0, Number(w.totalGifted) || 0));
+    if (gEls.walletTotalReceived) gEls.walletTotalReceived.textContent =
+      String(Math.max(0, Number(w.totalReceived) || 0));
+    if (gEls.walletCheckinBtn) {
+      const claimed = w.lastCheckinDate === todayPKT();
+      gEls.walletCheckinBtn.disabled = claimed;
+      gEls.walletCheckinBtn.textContent = claimed
+        ? "Daily check-in claimed ✓" : "Daily check-in +5 free coins";
+    }
+    renderGiftConfirm();
+  }
+  function startWalletListener() {
+    if (!db || !user || walletUnsub) return;
+    walletUnsub = db.collection("wallets").doc(user.uid).onSnapshot((snap) => {
+      myWallet = snap.exists ? (snap.data() || {}) : null;
+      renderWallet();
+    }, () => {});
+    if (!ledgerUnsub) {
+      ledgerUnsub = db.collection("wallets").doc(user.uid).collection("ledger")
+        .orderBy("createdAt", "desc").limit(20)
+        .onSnapshot((snap) => renderWalletHistory(snap), () => {});
+    }
+  }
+  function ledgerReasonText(e) {
+    if (e.reason === "welcome") return "Welcome free coins";
+    if (e.reason === "daily-checkin") return "Daily check-in";
+    if (e.reason === "gift-sent") return "Gift sent";
+    if (e.reason === "gift-received") return "Gift received (test Diamonds)";
+    return e.reason || "Transaction";
+  }
+  function renderWalletHistory(snap) {
+    const box = gEls.walletHistory;
+    if (!box) return;
+    box.textContent = "";
+    if (!snap || snap.empty) {
+      const empty = document.createElement("div");
+      empty.className = "voice-empty"; empty.textContent = "No transactions yet.";
+      box.appendChild(empty); return;
+    }
+    snap.forEach((doc) => {
+      const e = doc.data() || {};
+      const row = document.createElement("div"); row.className = "wallet-history-row";
+      const left = document.createElement("span");
+      left.textContent = ledgerReasonText(e) + " · " + timeText(e.createdAt);
+      const right = document.createElement("strong");
+      const delta = Number(e.delta) || 0;
+      right.textContent = (delta > 0 ? "+" : "") + delta + " " +
+        (e.currency === "diamonds" ? "💎" : "🪙");
+      right.className = delta > 0 ? "wallet-plus" : "wallet-minus";
+      row.appendChild(left); row.appendChild(right);
+      box.appendChild(row);
+    });
+  }
+  async function dailyCheckin() {
+    if (!user || !db) return;
+    const today = todayPKT();
+    const ref = db.collection("wallets").doc(user.uid);
+    if (gEls.walletCheckinBtn) gEls.walletCheckinBtn.disabled = true;
+    try {
+      const claimed = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw new Error("Wallet not ready. Reopen TalkBridge.");
+        const w = snap.data() || {};
+        if (w.lastCheckinDate === today) return false;
+        tx.update(ref, {
+          coins: (Number(w.coins) || 0) + 5, lastCheckinDate: today,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        tx.set(ref.collection("ledger").doc("checkin_" + today), {
+          delta: 5, currency: "coins", reason: "daily-checkin", giftId: "", otherUid: "",
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        return true;
+      });
+      setWalletStatus(claimed ? "+5 free coins added." : "Already claimed today.");
+    } catch (e) { setWalletStatus("Check-in error: " + e.message); }
+    renderWallet();
+  }
+  if (gEls.walletCheckinBtn) gEls.walletCheckinBtn.onclick = () => dailyCheckin();
+
+  // --- Gift panel: receiver (host + seated, not self) + catalog + confirm ---
+  function giftReceivers() {
+    const data = voiceRoomData || {};
+    const out = [], seen = new Set();
+    const add = (uid, name, tag) => {
+      if (!uid || !user || uid === user.uid || seen.has(uid)) return;
+      seen.add(uid);
+      out.push({ uid, name: (name || "User").slice(0, 40), tag });
+    };
+    add(data.hostUid, data.hostName || "Host", "Host");
+    (Array.isArray(data.seats) ? data.seats : []).forEach(seat => {
+      if (seat && seat.uid) add(seat.uid, seat.name || "Speaker", "Speaker");
+    });
+    return out;
+  }
+  function renderGiftPanelOptions() {
+    if (!gEls.giftReceiver || !gEls.giftGrid) return;
+    const receivers = giftReceivers();
+    const keep = gEls.giftReceiver.value;
+    gEls.giftReceiver.textContent = "";
+    receivers.forEach(r => {
+      const opt = document.createElement("option");
+      opt.value = r.uid; opt.textContent = r.name + " (" + r.tag + ")";
+      opt.setAttribute("data-name", r.name);
+      gEls.giftReceiver.appendChild(opt);
+    });
+    if (receivers.some(r => r.uid === keep)) gEls.giftReceiver.value = keep;
+    gEls.giftGrid.textContent = "";
+    GIFTS.forEach(g => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "gift-choice" + (g.id === giftSelectedId ? " selected" : "");
+      const emoji = document.createElement("span"); emoji.className = "gift-choice-emoji";
+      emoji.textContent = g.emoji;
+      const name = document.createElement("span"); name.textContent = g.name;
+      const cost = document.createElement("small"); cost.textContent = g.coins + " free coins";
+      btn.appendChild(emoji); btn.appendChild(name); btn.appendChild(cost);
+      btn.onclick = () => { giftSelectedId = g.id; renderGiftPanelOptions(); };
+      gEls.giftGrid.appendChild(btn);
+    });
+    renderGiftConfirm();
+  }
+  function selectedReceiver() {
+    const uid = gEls.giftReceiver ? gEls.giftReceiver.value : "";
+    return giftReceivers().find(r => r.uid === uid) || null;
+  }
+  function renderGiftConfirm() {
+    if (!gEls.giftConfirmText || !gEls.giftPanel ||
+        gEls.giftPanel.classList.contains("hidden")) return;
+    const gift = giftById(giftSelectedId);
+    const receiver = selectedReceiver();
+    const coins = Math.max(0, Number(myWallet && myWallet.coins) || 0);
+    if (!receiver) {
+      gEls.giftConfirmText.textContent = "No one to gift yet — host/seated users only.";
+    } else if (coins < gift.coins) {
+      gEls.giftConfirmText.textContent = "Not enough free coins: " + gift.name +
+        " costs " + gift.coins + ", your balance is " + coins + ".";
+    } else {
+      gEls.giftConfirmText.textContent = "Send " + gift.name + " " + gift.emoji +
+        " (" + gift.coins + " free coins) to " + receiver.name +
+        "? Balance after: " + (coins - gift.coins) + " free coins.";
+    }
+    if (gEls.giftSendBtn) {
+      gEls.giftSendBtn.disabled = giftSending || !receiver || coins < gift.coins;
+    }
+  }
+  if (gEls.vrGiftBtn) gEls.vrGiftBtn.onclick = () => {
+    if (!voiceRoomId) { setRoomStatus("Join a room first."); return; }
+    const open = gEls.giftPanel.classList.contains("hidden");
+    show(gEls.giftPanel, open);
+    if (open) renderGiftPanelOptions();
+  };
+  if (gEls.giftCancelBtn) gEls.giftCancelBtn.onclick = () => show(gEls.giftPanel, false);
+  if (gEls.giftReceiver) gEls.giftReceiver.addEventListener("change", renderGiftConfirm);
+
+  // --- Send gift: one transaction, idempotent giftId, no partial changes ---
+  async function sendGift() {
+    if (!user || !db || !voiceRoomId || giftSending) return;
+    const gift = giftById(giftSelectedId);
+    const receiver = selectedReceiver();
+    if (!receiver) { setRoomStatus("Choose a receiver first."); return; }
+    const diamonds = Math.floor(gift.coins * 0.4);
+    const giftId = user.uid + "_" + Date.now() + "_" +
+      Math.random().toString(36).slice(2, 10);
+    const senderWalletRef = db.collection("wallets").doc(user.uid);
+    const receiverWalletRef = db.collection("wallets").doc(receiver.uid);
+    const receiverProfileRef = db.collection("publicProfiles").doc(receiver.uid);
+    const eventRef = db.collection("giftEvents").doc(giftId);
+    giftSending = true; renderGiftConfirm();
+    try {
+      await db.runTransaction(async (tx) => {
+        const [senderSnap, receiverSnap, profileSnap, eventSnap] = await Promise.all([
+          tx.get(senderWalletRef), tx.get(receiverWalletRef),
+          tx.get(receiverProfileRef), tx.get(eventRef)
+        ]);
+        if (eventSnap.exists) return; // idempotent: already sent
+        if (!senderSnap.exists) throw new Error("Your wallet is not ready. Reopen TalkBridge.");
+        if (!receiverSnap.exists) throw new Error("Receiver wallet not ready — ask them to reopen TalkBridge.");
+        if (!profileSnap.exists) throw new Error("Receiver profile not ready — ask them to reopen TalkBridge.");
+        const sw = senderSnap.data() || {}, rw = receiverSnap.data() || {};
+        const coins = Number(sw.coins) || 0;
+        if (coins < gift.coins) throw new Error("Not enough free coins.");
+        const now = firebase.firestore.FieldValue.serverTimestamp();
+        tx.update(senderWalletRef, {
+          coins: coins - gift.coins,
+          totalGifted: (Number(sw.totalGifted) || 0) + gift.coins, updatedAt: now
+        });
+        tx.update(receiverWalletRef, {
+          diamonds: (Number(rw.diamonds) || 0) + diamonds,
+          totalReceived: (Number(rw.totalReceived) || 0) + gift.coins, updatedAt: now
+        });
+        tx.update(receiverProfileRef, {
+          giftsReceived: (Number(profileSnap.data().giftsReceived) || 0) + gift.coins
+        });
+        tx.set(eventRef, {
+          roomId: voiceRoomId, senderUid: user.uid,
+          senderName: publicDisplayName().slice(0, 40),
+          receiverUid: receiver.uid, receiverName: receiver.name,
+          giftId: gift.id, giftName: gift.name, coins: gift.coins, diamonds,
+          createdAt: now
+        });
+        tx.set(senderWalletRef.collection("ledger").doc(giftId), {
+          delta: -gift.coins, currency: "coins", reason: "gift-sent",
+          giftId, otherUid: receiver.uid, createdAt: now
+        });
+        tx.set(receiverWalletRef.collection("ledger").doc(giftId), {
+          delta: diamonds, currency: "diamonds", reason: "gift-received",
+          giftId, otherUid: user.uid, createdAt: now
+        });
+      });
+      show(gEls.giftPanel, false);
+      setRoomStatus(gift.name + " " + gift.emoji + " sent to " + receiver.name + ".");
+    } catch (e) {
+      setRoomStatus("Gift error: " + e.message);
+    } finally {
+      giftSending = false; renderGiftConfirm();
+    }
+  }
+  if (gEls.giftSendBtn) gEls.giftSendBtn.onclick = () => sendGift();
+
+  // --- Room gift feed + animation + room leaderboard (today) ---
+  function giftEmoji(giftId) { return giftById(giftId).emoji; }
+  function playGiftAnimation(e) {
+    if (!gEls.giftAnimation) return;
+    gEls.giftAnimationEmoji.textContent = giftEmoji(e.giftId);
+    gEls.giftAnimationText.textContent = (e.senderName || "User") + " sent " +
+      (e.giftName || "a gift") + " to " + (e.receiverName || "Host");
+    show(gEls.giftAnimation, true);
+    gEls.giftAnimation.classList.remove("play");
+    void gEls.giftAnimation.offsetWidth; // restart CSS animation
+    gEls.giftAnimation.classList.add("play");
+    if (giftAnimTimer) clearTimeout(giftAnimTimer);
+    giftAnimTimer = setTimeout(() => show(gEls.giftAnimation, false), 2600);
+  }
+  function renderRoomGiftFeed() {
+    const feed = gEls.vrGiftFeed;
+    if (!feed) return;
+    feed.textContent = "";
+    const latest = roomGiftDocs.slice()
+      .sort((a, b) => eventMs(b.data) - eventMs(a.data)).slice(0, 20);
+    latest.forEach(({ data }) => {
+      const line = document.createElement("div"); line.className = "gift-feed-line";
+      line.textContent = "🎁 " + (data.senderName || "User") + " sent " +
+        (data.giftName || "a gift") + " " + giftEmoji(data.giftId) +
+        " to " + (data.receiverName || "Host");
+      feed.appendChild(line);
+    });
+    feed.classList.toggle("hidden", !latest.length);
+  }
+  function renderBoard(box, rows, emptyText) {
+    if (!box) return;
+    box.textContent = "";
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "voice-empty"; empty.textContent = emptyText;
+      box.appendChild(empty); return;
+    }
+    rows.forEach((r, i) => {
+      const row = document.createElement("div"); row.className = "gift-board-row";
+      const left = document.createElement("span");
+      left.textContent = (i + 1) + ". " + r.name;
+      const right = document.createElement("strong");
+      right.textContent = "🎁 " + r.coins + " free coins";
+      row.appendChild(left); row.appendChild(right);
+      box.appendChild(row);
+    });
+  }
+  function aggregateReceivers(docs) {
+    const byUid = new Map();
+    docs.forEach(({ data }) => {
+      if (!data.receiverUid) return;
+      const cur = byUid.get(data.receiverUid) ||
+        { name: data.receiverName || "Host", coins: 0 };
+      cur.name = data.receiverName || cur.name;
+      cur.coins += Number(data.coins) || 0;
+      byUid.set(data.receiverUid, cur);
+    });
+    return Array.from(byUid.values()).sort((a, b) => b.coins - a.coins).slice(0, 5);
+  }
+  function renderRoomGiftBoard() {
+    const start = startOfTodayPKTms();
+    const today = roomGiftDocs.filter(({ data }) => eventMs(data) >= start);
+    renderBoard(gEls.roomGiftBoard, aggregateReceivers(today),
+      "No gifts in this room today yet.");
+  }
+  function subscribeRoomGifts(roomId) {
+    cleanupRoomGifts();
+    roomGiftDocs = []; roomGiftFirstSnap = true; seenGiftEventIds.clear();
+    renderRoomGiftFeed(); renderRoomGiftBoard();
+    // where-only query (no composite index); sorted/filtered here.
+    roomGiftUnsub = db.collection("giftEvents").where("roomId", "==", roomId).limit(100)
+      .onSnapshot((snap) => {
+        roomGiftDocs = snap.docs.map(doc => ({ id: doc.id, data: doc.data() || {} }));
+        renderRoomGiftFeed(); renderRoomGiftBoard();
+        if (roomGiftFirstSnap) {
+          // Do not replay animation for gifts sent before joining.
+          roomGiftDocs.forEach(({ id }) => seenGiftEventIds.add(id));
+          roomGiftFirstSnap = false;
+          return;
+        }
+        snap.docChanges().forEach((change) => {
+          if (change.type !== "added" || seenGiftEventIds.has(change.doc.id)) return;
+          seenGiftEventIds.add(change.doc.id);
+          playGiftAnimation(change.doc.data() || {});
+        });
+      }, (e) => setRoomStatus("Gift feed error: " + e.message));
+  }
+  function cleanupRoomGifts() {
+    if (roomGiftUnsub) { roomGiftUnsub(); roomGiftUnsub = null; }
+    if (giftAnimTimer) { clearTimeout(giftAnimTimer); giftAnimTimer = null; }
+    if (gEls.giftAnimation) show(gEls.giftAnimation, false);
+    if (gEls.giftPanel) show(gEls.giftPanel, false);
+    roomGiftDocs = [];
+  }
+
+  // --- Weekly top hosts (last 7 days, real gifts only) ---
+  function startWeeklyGiftBoard() {
+    if (!db || !user || weeklyGiftUnsub) return;
+    const since = firebase.firestore.Timestamp.fromMillis(
+      Date.now() - 7 * 24 * 60 * 60 * 1000);
+    weeklyGiftUnsub = db.collection("giftEvents")
+      .where("createdAt", ">=", since).orderBy("createdAt", "desc").limit(300)
+      .onSnapshot((snap) => {
+        const docs = snap.docs.map(doc => ({ id: doc.id, data: doc.data() || {} }));
+        renderBoard(gEls.weeklyGiftBoard, aggregateReceivers(docs),
+          "No gifts yet this week.");
+      }, () => {
+        renderBoard(gEls.weeklyGiftBoard, [], "No gifts yet this week.");
+      });
+  }
+
+  function localPhase3Cleanup() {
+    cleanupRoomGifts();
+    if (walletUnsub) { walletUnsub(); walletUnsub = null; }
+    if (ledgerUnsub) { ledgerUnsub(); ledgerUnsub = null; }
+    if (weeklyGiftUnsub) { weeklyGiftUnsub(); weeklyGiftUnsub = null; }
+    myWallet = null; seenGiftEventIds.clear();
+    renderWallet();
+    if (gEls.walletHistory) gEls.walletHistory.textContent = "";
+  }
 
   function localPhase2Cleanup() {
     if (ownProfileUnsub) { ownProfileUnsub(); ownProfileUnsub = null; }
