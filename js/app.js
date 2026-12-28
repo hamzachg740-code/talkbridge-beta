@@ -51,6 +51,7 @@
         // New / not-registered visitor: only now show sign-in.
         inviteVerified = false;
         localVoiceCleanup("");
+        localPhase2Cleanup();
         show(els.appCard, false);
         els.authCard.style.visibility = "visible";
         show(els.authCard, true);
@@ -69,6 +70,8 @@
     show(els.authCard, false); show(els.appCard, true); setStatus("Camera off. Press Start.");
     startActiveUsersCount();
     startVoiceRoomList();
+    ensurePublicProfile().catch(() => {});
+    startOwnProfileListener();
     return true;
   }
 
@@ -328,18 +331,29 @@
   function videoTabEls() {
     return Array.from(els.appCard.querySelectorAll(".stage,.startnotice,.tiles4,.small-controls,.side"));
   }
+  let currentTab = "video";
+  function currentTabName() { return currentTab; }
   function showTab(which) {
-    const voice = which === "voice";
-    videoTabEls().forEach(el => el.classList.toggle("hidden", voice));
-    show(vEls.voiceSection, voice);
-    vEls.tabVideoBtn.classList.toggle("active", !voice);
-    vEls.tabVoiceBtn.classList.toggle("active", voice);
-    vEls.tabVideoBtn.setAttribute("aria-selected", String(!voice));
-    vEls.tabVoiceBtn.setAttribute("aria-selected", String(voice));
-    if (voice && user && db) startVoiceRoomList();
+    currentTab = which;
+    videoTabEls().forEach(el => el.classList.toggle("hidden", which !== "video"));
+    show(vEls.voiceSection, which === "voice");
+    const momentsSection = $("momentsSection"), profileSection = $("profileSection");
+    if (momentsSection) show(momentsSection, which === "moments");
+    if (profileSection) show(profileSection, which === "profile");
+    [["tabVideoBtn", "video"], ["tabVoiceBtn", "voice"],
+     ["tabMomentsBtn", "moments"], ["tabProfileBtn", "profile"]].forEach(([id, name]) => {
+      const btn = $(id);
+      if (!btn) return;
+      btn.classList.toggle("active", which === name);
+      btn.setAttribute("aria-selected", String(which === name));
+    });
+    if (which === "voice" && user && db) startVoiceRoomList();
+    if (which === "moments" && user && db) startMomentsFeed();
   }
   if (vEls.tabVideoBtn) vEls.tabVideoBtn.onclick = () => showTab("video");
   if (vEls.tabVoiceBtn) vEls.tabVoiceBtn.onclick = () => showTab("voice");
+  if ($("tabMomentsBtn")) $("tabMomentsBtn").onclick = () => showTab("moments");
+  if ($("tabProfileBtn")) $("tabProfileBtn").onclick = () => showOwnProfile();
 
   // --- Live room list: real rooms, real counts, stale rooms hidden ---
   function startVoiceRoomList() {
@@ -374,7 +388,13 @@
       });
       const line = document.createElement("span");
       const n = Math.max(0, Number(data.listeners) || 0);
-      line.textContent = "Host: " + (data.hostName || "Host") + " · " + n + (n === 1 ? " person" : " people") + " in room";
+      line.textContent = "Host: ";
+      const hostBtn = document.createElement("button");
+      hostBtn.type = "button"; hostBtn.className = "moment-author";
+      hostBtn.textContent = data.hostName || "Host";
+      hostBtn.onclick = () => openProfile(data.hostUid, "voice");
+      line.appendChild(hostBtn);
+      line.appendChild(document.createTextNode(" · " + n + (n === 1 ? " person" : " people") + " in room"));
       meta.appendChild(line);
       const join = document.createElement("button");
       join.type = "button"; join.className = "btn primary voice-join-btn";
@@ -661,16 +681,9 @@
   }
   if (vEls.vrFollowBtn) vEls.vrFollowBtn.onclick = async () => {
     if (!user || !voiceRoomData || isVoiceHost(voiceRoomData)) return;
-    const ref = db.collection("follows").doc(user.uid).collection("following").doc(voiceRoomData.hostUid);
     try {
-      if (voiceFollowingHost) { await ref.delete(); voiceFollowingHost = false; }
-      else {
-        await ref.set({
-          hostUid: voiceRoomData.hostUid, hostName: voiceRoomData.hostName || "Host",
-          createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-        voiceFollowingHost = true;
-      }
+      // v88: same transaction as profile follow, keeps counts in sync.
+      voiceFollowingHost = await toggleFollow(voiceRoomData.hostUid, voiceRoomData.hostName || "Host");
       renderFollowBtn();
     } catch (e) { setRoomStatus("Follow error: " + e.message); }
   };
@@ -777,6 +790,477 @@
   if (vEls.vrChatInput) vEls.vrChatInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); sendVoiceChat(); }
   });
+
+  // ===== v88 Phase 2: Profiles + Moments =====
+  // Public profile lives in publicProfiles/{uid} (no email ever). Follow counts
+  // and like/comment counts are client-maintained transactions, beta-grade:
+  // rules only allow +-1 count changes, but a modified client could repeat
+  // them. Move counts server-side before public launch or payments.
+  const pEls = {
+    tabMomentsBtn: $("tabMomentsBtn"), tabProfileBtn: $("tabProfileBtn"),
+    momentsSection: $("momentsSection"), momentsStatus: $("momentsStatus"),
+    momentText: $("momentText"), momentImage: $("momentImage"),
+    momentPostBtn: $("momentPostBtn"), momentsFeed: $("momentsFeed"),
+    profileSection: $("profileSection"), profileBackBtn: $("profileBackBtn"),
+    profileHeading: $("profileHeading"), profileStatus: $("profileStatus"),
+    profileAvatar: $("profileAvatar"), profileName: $("profileName"),
+    profileVerified: $("profileVerified"), profileMeta: $("profileMeta"),
+    profileBio: $("profileBio"), profileFollowers: $("profileFollowers"),
+    profileFollowing: $("profileFollowing"), profileGifts: $("profileGifts"),
+    profileFollowBtn: $("profileFollowBtn"), profileEditCard: $("profileEditCard"),
+    pfName: $("pfName"), pfCountry: $("pfCountry"), pfLanguage: $("pfLanguage"),
+    pfBio: $("pfBio"), pfPhoto: $("pfPhoto"), pfSaveBtn: $("pfSaveBtn"),
+    profileMomentsTitle: $("profileMomentsTitle"), profileMoments: $("profileMoments"),
+    vrHostProfileBtn: $("vrHostProfileBtn")
+  };
+  let myPublicProfile = null, ownProfileUnsub = null, profileFormDirty = false;
+  let viewingUid = null, viewingProfile = null, viewingFollowing = false, profileReturnTab = "video";
+  let momentsUnsub = null, momentsDocs = [];
+  const expandedMoments = new Set(), commentUnsubs = new Map(), likedMoments = new Set();
+
+  function setMomentsStatus(t) { if (pEls.momentsStatus) pEls.momentsStatus.textContent = t || ""; }
+  function setProfileStatus(t) { if (pEls.profileStatus) pEls.profileStatus.textContent = t || ""; }
+  function validHttpsUrl(v) {
+    const s = String(v || "").trim();
+    if (!s) return "";
+    try { const u = new URL(s); return u.protocol === "https:" ? s.slice(0, 500) : null; }
+    catch (_) { return null; }
+  }
+  // Public name never comes from the email address.
+  function publicDisplayName() {
+    return (myPublicProfile && myPublicProfile.displayName) ||
+      (user && user.displayName) || "TalkBridge user";
+  }
+  function publicPhotoURL() {
+    return validHttpsUrl(myPublicProfile && myPublicProfile.photoURL) ||
+      validHttpsUrl(user && user.photoURL) || "";
+  }
+  function avatarInto(el, name, photoURL) {
+    el.textContent = "";
+    const url = validHttpsUrl(photoURL);
+    if (url) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.onerror = () => { el.textContent = (name || "?").trim().charAt(0).toUpperCase() || "?"; };
+      img.src = url;
+      el.appendChild(img);
+    } else {
+      el.textContent = (name || "?").trim().charAt(0).toUpperCase() || "?";
+    }
+  }
+  function timeText(ts) {
+    if (ts && ts.toDate) return ts.toDate().toLocaleString();
+    return "just now";
+  }
+
+  // --- Public profile: create on sign-in if missing, never overwrite edits ---
+  async function ensurePublicProfile() {
+    if (!user || !db) return;
+    const ref = db.collection("publicProfiles").doc(user.uid);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      await ref.set({
+        uid: user.uid,
+        displayName: (user.displayName || "TalkBridge user").slice(0, 40),
+        photoURL: validHttpsUrl(user.photoURL) || "",
+        country: (els.country && els.country.value) || "Pakistan",
+        language: "Urdu", bio: "",
+        followersCount: 0, followingCount: 0, giftsReceived: 0,
+        verifiedHost: false,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      return;
+    }
+    // Fill only missing display fields; edited fields/counts/verified untouched.
+    const d = snap.data() || {}, fill = {};
+    if (d.displayName === undefined) fill.displayName = (user.displayName || "TalkBridge user").slice(0, 40);
+    if (d.photoURL === undefined) fill.photoURL = validHttpsUrl(user.photoURL) || "";
+    if (d.country === undefined) fill.country = (els.country && els.country.value) || "Pakistan";
+    if (d.language === undefined) fill.language = "Urdu";
+    if (d.bio === undefined) fill.bio = "";
+    if (Object.keys(fill).length) {
+      fill.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+      await ref.update(fill).catch(() => {});
+    }
+  }
+  function startOwnProfileListener() {
+    if (!db || !user || ownProfileUnsub) return;
+    ownProfileUnsub = db.collection("publicProfiles").doc(user.uid).onSnapshot((snap) => {
+      myPublicProfile = snap.exists ? (snap.data() || {}) : null;
+      if (viewingUid === user.uid) renderProfileCard(myPublicProfile, true);
+      if (!profileFormDirty && myPublicProfile) fillProfileForm(myPublicProfile);
+    }, () => {});
+  }
+  function fillProfileForm(d) {
+    pEls.pfName.value = d.displayName || "";
+    if (d.country) pEls.pfCountry.value = d.country;
+    if (d.language) pEls.pfLanguage.value = d.language;
+    pEls.pfBio.value = d.bio || "";
+    pEls.pfPhoto.value = d.photoURL || "";
+  }
+  ["pfName", "pfCountry", "pfLanguage", "pfBio", "pfPhoto"].forEach(id => {
+    if (pEls[id]) pEls[id].addEventListener("input", () => { profileFormDirty = true; });
+  });
+  if (pEls.pfSaveBtn) pEls.pfSaveBtn.onclick = async () => {
+    if (!user || !db) return;
+    const name = pEls.pfName.value.trim().slice(0, 40);
+    if (!name) { setProfileStatus("Display name cannot be empty."); return; }
+    const photo = validHttpsUrl(pEls.pfPhoto.value);
+    if (photo === null) { setProfileStatus("Photo URL must start with https://"); return; }
+    const fields = {
+      displayName: name, country: pEls.pfCountry.value, language: pEls.pfLanguage.value,
+      bio: pEls.pfBio.value.trim().slice(0, 160), photoURL: photo,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    pEls.pfSaveBtn.disabled = true;
+    try {
+      await db.collection("publicProfiles").doc(user.uid).update(fields);
+      await db.collection("profiles").doc(user.uid).set({
+        displayName: name, country: fields.country, language: fields.language,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true }).catch(() => {});
+      profileFormDirty = false;
+      setProfileStatus("Profile saved.");
+    } catch (e) { setProfileStatus("Save error: " + e.message); }
+    finally { pEls.pfSaveBtn.disabled = false; }
+  };
+
+  // --- Profile view (own via tab, other via host/author tap) ---
+  function renderProfileCard(d, isOwn) {
+    d = d || {};
+    const name = d.displayName || "TalkBridge user";
+    avatarInto(pEls.profileAvatar, name, d.photoURL);
+    pEls.profileName.textContent = name;
+    show(pEls.profileVerified, d.verifiedHost === true);
+    pEls.profileMeta.textContent = [d.country || "", d.language || ""].filter(Boolean).join(" · ");
+    pEls.profileBio.textContent = d.bio || "";
+    pEls.profileFollowers.textContent = String(Math.max(0, Number(d.followersCount) || 0));
+    pEls.profileFollowing.textContent = String(Math.max(0, Number(d.followingCount) || 0));
+    pEls.profileGifts.textContent = String(Math.max(0, Number(d.giftsReceived) || 0));
+    pEls.profileHeading.textContent = isOwn ? "My Profile" : "Profile";
+    pEls.profileMomentsTitle.textContent = isOwn ? "My moments" : name + "'s moments";
+    show(pEls.profileEditCard, isOwn);
+    show(pEls.profileFollowBtn, !isOwn);
+    if (!isOwn) pEls.profileFollowBtn.textContent = viewingFollowing ? "Following ✓" : "Follow";
+  }
+  async function loadProfileMoments(uid) {
+    const box = pEls.profileMoments;
+    box.textContent = "";
+    try {
+      // where-only query (no composite index needed); sorted here by time.
+      const snap = await db.collection("moments").where("authorUid", "==", uid).limit(50).get();
+      const docs = snap.docs.map(doc => ({ id: doc.id, data: doc.data() || {} }))
+        .sort((a, b) => {
+          const ta = a.data.createdAt && a.data.createdAt.toMillis ? a.data.createdAt.toMillis() : 0;
+          const tb = b.data.createdAt && b.data.createdAt.toMillis ? b.data.createdAt.toMillis() : 0;
+          return tb - ta;
+        }).slice(0, 20);
+      if (viewingUid !== uid) return; // user already moved on
+      if (!docs.length) {
+        const empty = document.createElement("div");
+        empty.className = "voice-empty";
+        empty.textContent = "No moments yet.";
+        box.appendChild(empty);
+        return;
+      }
+      docs.forEach(({ id, data }) => box.appendChild(momentCard(id, data)));
+    } catch (e) { setProfileStatus("Moments error: " + e.message); }
+  }
+  async function openProfile(uid, returnTab) {
+    if (!uid || !user || !db) return;
+    if (returnTab) profileReturnTab = returnTab;
+    viewingUid = uid;
+    const isOwn = uid === user.uid;
+    show(pEls.profileBackBtn, !isOwn || !!returnTab);
+    showTab("profile");
+    setProfileStatus("");
+    if (isOwn) {
+      viewingProfile = myPublicProfile;
+      renderProfileCard(myPublicProfile, true);
+      if (myPublicProfile && !profileFormDirty) fillProfileForm(myPublicProfile);
+    } else {
+      viewingFollowing = false;
+      renderProfileCard({ displayName: "Loading…" }, false);
+      try {
+        const [snap, followSnap] = await Promise.all([
+          db.collection("publicProfiles").doc(uid).get(),
+          db.collection("follows").doc(user.uid).collection("following").doc(uid).get()
+        ]);
+        if (viewingUid !== uid) return;
+        viewingProfile = snap.exists ? (snap.data() || {}) : { displayName: "TalkBridge user" };
+        viewingFollowing = followSnap.exists;
+        renderProfileCard(viewingProfile, false);
+      } catch (e) { setProfileStatus("Profile error: " + e.message); }
+    }
+    loadProfileMoments(uid);
+  }
+  function showOwnProfile() {
+    profileReturnTab = "video";
+    show(pEls.profileBackBtn, false);
+    if (user) openProfile(user.uid, null).then(() => show(pEls.profileBackBtn, false));
+    else showTab("profile");
+  }
+  if (pEls.profileBackBtn) pEls.profileBackBtn.onclick = () => showTab(profileReturnTab || "video");
+  if (pEls.vrHostProfileBtn) pEls.vrHostProfileBtn.onclick = () => {
+    if (voiceRoomData && voiceRoomData.hostUid) openProfile(voiceRoomData.hostUid, "voice");
+  };
+
+  // --- Follow/unfollow with counts (one transaction, floor 0) ---
+  // Returns the new following state. Used by voice-room and profile buttons.
+  async function toggleFollow(targetUid, targetName) {
+    if (!user || !db || !targetUid || targetUid === user.uid) return false;
+    const followRef = db.collection("follows").doc(user.uid).collection("following").doc(targetUid);
+    const targetRef = db.collection("publicProfiles").doc(targetUid);
+    const myRef = db.collection("publicProfiles").doc(user.uid);
+    return db.runTransaction(async (tx) => {
+      const [followSnap, targetSnap, mySnap] = await Promise.all([
+        tx.get(followRef), tx.get(targetRef), tx.get(myRef)
+      ]);
+      const delta = followSnap.exists ? -1 : 1;
+      if (followSnap.exists) tx.delete(followRef);
+      else tx.set(followRef, {
+        hostUid: targetUid, hostName: targetName || "Host",
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      if (targetSnap.exists) {
+        const n = Math.max(0, (Number(targetSnap.data().followersCount) || 0) + delta);
+        tx.update(targetRef, { followersCount: n });
+      }
+      if (mySnap.exists) {
+        const n = Math.max(0, (Number(mySnap.data().followingCount) || 0) + delta);
+        tx.update(myRef, { followingCount: n });
+      }
+      return delta > 0;
+    });
+  }
+  if (pEls.profileFollowBtn) pEls.profileFollowBtn.onclick = async () => {
+    if (!viewingUid || viewingUid === (user && user.uid)) return;
+    pEls.profileFollowBtn.disabled = true;
+    try {
+      viewingFollowing = await toggleFollow(viewingUid,
+        (viewingProfile && viewingProfile.displayName) || "TalkBridge user");
+      // Keep the voice-room button in sync when this is the current host.
+      if (voiceRoomData && voiceRoomData.hostUid === viewingUid) {
+        voiceFollowingHost = viewingFollowing; renderFollowBtn();
+      }
+      const snap = await db.collection("publicProfiles").doc(viewingUid).get();
+      if (snap.exists) { viewingProfile = snap.data() || {}; }
+      renderProfileCard(viewingProfile, false);
+    } catch (e) { setProfileStatus("Follow error: " + e.message); }
+    finally { pEls.profileFollowBtn.disabled = false; }
+  };
+
+  // --- Moments feed ---
+  function startMomentsFeed() {
+    if (!db || !user || momentsUnsub) return;
+    momentsUnsub = db.collection("moments").orderBy("createdAt", "desc").limit(30)
+      .onSnapshot((snap) => {
+        momentsDocs = snap.docs.map(doc => ({ id: doc.id, data: doc.data() || {} }));
+        renderMomentsFeed();
+      }, (e) => setMomentsStatus("Moments error: " + e.message));
+  }
+  function renderMomentsFeed() {
+    const feed = pEls.momentsFeed;
+    if (!feed) return;
+    feed.textContent = "";
+    if (!momentsDocs.length) {
+      const empty = document.createElement("div");
+      empty.className = "voice-empty";
+      empty.textContent = "No moments yet. Post the first moment.";
+      feed.appendChild(empty);
+      return;
+    }
+    momentsDocs.forEach(({ id, data }) => feed.appendChild(momentCard(id, data)));
+  }
+  function momentCard(id, data) {
+    const card = document.createElement("div"); card.className = "moment-card";
+    const head = document.createElement("div"); head.className = "moment-head";
+    const avatar = document.createElement("div"); avatar.className = "moment-avatar";
+    avatarInto(avatar, data.authorName, data.authorPhotoURL);
+    const who = document.createElement("div");
+    const authorBtn = document.createElement("button");
+    authorBtn.type = "button"; authorBtn.className = "moment-author";
+    authorBtn.textContent = data.authorName || "TalkBridge user";
+    authorBtn.onclick = () => openProfile(data.authorUid, currentTabName());
+    const time = document.createElement("div"); time.className = "moment-time";
+    time.textContent = timeText(data.createdAt);
+    who.appendChild(authorBtn); who.appendChild(time);
+    head.appendChild(avatar); head.appendChild(who);
+    card.appendChild(head);
+
+    const text = document.createElement("p"); text.className = "moment-text";
+    text.textContent = data.text || "";
+    card.appendChild(text);
+
+    const imgUrl = validHttpsUrl(data.imageURL);
+    if (imgUrl) {
+      const img = document.createElement("img");
+      img.className = "moment-img"; img.alt = "Moment image"; img.loading = "lazy";
+      img.onerror = () => img.remove();
+      img.src = imgUrl;
+      card.appendChild(img);
+    }
+
+    const actions = document.createElement("div"); actions.className = "moment-actions";
+    const likeBtn = document.createElement("button");
+    likeBtn.type = "button"; likeBtn.className = "btn" + (likedMoments.has(id) ? " liked" : "");
+    const likeCount = Math.max(0, Number(data.likeCount) || 0);
+    likeBtn.textContent = "♥ Like (" + likeCount + ")";
+    likeBtn.onclick = () => toggleMomentLike(id, likeBtn).catch(e => setMomentsStatus("Like error: " + e.message));
+    const commentBtn = document.createElement("button");
+    commentBtn.type = "button"; commentBtn.className = "btn";
+    commentBtn.textContent = "Comments (" + Math.max(0, Number(data.commentCount) || 0) + ")";
+    actions.appendChild(likeBtn); actions.appendChild(commentBtn);
+    if (user && data.authorUid === user.uid) {
+      const delBtn = document.createElement("button");
+      delBtn.type = "button"; delBtn.className = "btn danger"; delBtn.textContent = "Delete";
+      delBtn.onclick = async () => {
+        if (!confirm("Delete this moment?")) return;
+        try {
+          await db.collection("moments").doc(id).delete();
+          expandedMoments.delete(id);
+          if (viewingUid === user.uid) loadProfileMoments(user.uid);
+        } catch (e) { setMomentsStatus("Delete error: " + e.message); }
+      };
+      actions.appendChild(delBtn);
+    }
+    card.appendChild(actions);
+
+    const commentsBox = document.createElement("div");
+    commentsBox.className = "moment-comments" + (expandedMoments.has(id) ? "" : " hidden");
+    card.appendChild(commentsBox);
+    commentBtn.onclick = () => {
+      const open = commentsBox.classList.contains("hidden");
+      commentsBox.classList.toggle("hidden", !open);
+      if (open) { expandedMoments.add(id); subscribeMomentComments(id, commentsBox); }
+      else expandedMoments.delete(id);
+    };
+    if (expandedMoments.has(id)) subscribeMomentComments(id, commentsBox); // keyed per container below
+    // Reflect my like state (one small read per card, beta scale).
+    if (user && !likedMoments.has(id)) {
+      db.collection("moments").doc(id).collection("likes").doc(user.uid).get()
+        .then(s => { if (s.exists) { likedMoments.add(id); likeBtn.classList.add("liked"); } })
+        .catch(() => {});
+    }
+    return card;
+  }
+  async function toggleMomentLike(id, btn) {
+    if (!user || !db) return;
+    const momentRef = db.collection("moments").doc(id);
+    const likeRef = momentRef.collection("likes").doc(user.uid);
+    const liked = await db.runTransaction(async (tx) => {
+      const [likeSnap, momentSnap] = await Promise.all([tx.get(likeRef), tx.get(momentRef)]);
+      if (!momentSnap.exists) return false;
+      const count = Math.max(0, Number(momentSnap.data().likeCount) || 0);
+      if (likeSnap.exists) {
+        tx.delete(likeRef);
+        tx.update(momentRef, { likeCount: Math.max(0, count - 1) });
+        return false;
+      }
+      tx.set(likeRef, { uid: user.uid, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+      tx.update(momentRef, { likeCount: count + 1 });
+      return true;
+    });
+    if (liked) likedMoments.add(id); else likedMoments.delete(id);
+    if (btn) btn.classList.toggle("liked", liked);
+  }
+  function subscribeMomentComments(id, box) {
+    // Same moment can show in feed and profile at once: key by container.
+    const key = id + (box.closest && box.closest("#profileMoments") ? "#profile" : "#feed");
+    if (commentUnsubs.has(key)) commentUnsubs.get(key)();
+    const unsub = db.collection("moments").doc(id).collection("comments")
+      .orderBy("createdAt", "asc").limitToLast(20)
+      .onSnapshot((snap) => {
+        box.textContent = "";
+        if (snap.empty) {
+          const none = document.createElement("div");
+          none.className = "moment-time"; none.textContent = "No comments yet.";
+          box.appendChild(none);
+        }
+        snap.forEach((doc) => {
+          const c = doc.data() || {};
+          const div = document.createElement("div"); div.className = "moment-comment";
+          const author = document.createElement("span"); author.className = "msg-author";
+          author.textContent = c.authorName || "TalkBridge user";
+          const body = document.createElement("span"); body.textContent = c.text || "";
+          div.appendChild(author); div.appendChild(body);
+          if (user && c.authorUid === user.uid) {
+            const del = document.createElement("button");
+            del.type = "button"; del.className = "moment-comment-del"; del.textContent = "Delete comment";
+            del.onclick = () => deleteMomentComment(id, doc.id)
+              .catch(e => setMomentsStatus("Comment delete error: " + e.message));
+            div.appendChild(document.createElement("br")); div.appendChild(del);
+          }
+          box.appendChild(div);
+        });
+        const row = document.createElement("div"); row.className = "moment-comment-row";
+        const input = document.createElement("input");
+        input.type = "text"; input.maxLength = 300; input.placeholder = "Write a comment…";
+        input.autocomplete = "off";
+        const send = document.createElement("button");
+        send.type = "button"; send.className = "btn primary"; send.textContent = "Send";
+        const doSend = () => addMomentComment(id, input)
+          .catch(e => setMomentsStatus("Comment error: " + e.message));
+        send.onclick = doSend;
+        input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doSend(); } });
+        row.appendChild(input); row.appendChild(send);
+        box.appendChild(row);
+      }, (e) => setMomentsStatus("Comments error: " + e.message));
+    commentUnsubs.set(key, unsub);
+  }
+  async function addMomentComment(id, input) {
+    const text = input.value.trim().slice(0, 300);
+    if (!text || !user || !db) return;
+    input.value = "";
+    const momentRef = db.collection("moments").doc(id);
+    const commentRef = momentRef.collection("comments").doc();
+    const batch = db.batch();
+    batch.set(commentRef, {
+      authorUid: user.uid, authorName: publicDisplayName().slice(0, 40), text,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    batch.update(momentRef, { commentCount: firebase.firestore.FieldValue.increment(1) });
+    await batch.commit();
+  }
+  async function deleteMomentComment(id, commentId) {
+    const momentRef = db.collection("moments").doc(id);
+    await db.runTransaction(async (tx) => {
+      const momentSnap = await tx.get(momentRef);
+      tx.delete(momentRef.collection("comments").doc(commentId));
+      if (momentSnap.exists) {
+        const count = Math.max(0, Number(momentSnap.data().commentCount) || 0);
+        tx.update(momentRef, { commentCount: Math.max(0, count - 1) });
+      }
+    });
+  }
+  if (pEls.momentPostBtn) pEls.momentPostBtn.onclick = async () => {
+    if (!user || !db) { setMomentsStatus("Sign in first."); return; }
+    const text = pEls.momentText.value.trim().slice(0, 500);
+    if (!text) { setMomentsStatus("Write something first."); return; }
+    const imageURL = validHttpsUrl(pEls.momentImage.value);
+    if (imageURL === null) { setMomentsStatus("Image URL must start with https://"); return; }
+    pEls.momentPostBtn.disabled = true;
+    try {
+      await db.collection("moments").add({
+        authorUid: user.uid, authorName: publicDisplayName().slice(0, 40),
+        authorPhotoURL: publicPhotoURL(), text, imageURL,
+        likeCount: 0, commentCount: 0,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      pEls.momentText.value = ""; pEls.momentImage.value = "";
+      setMomentsStatus("Moment posted.");
+    } catch (e) { setMomentsStatus("Post error: " + e.message); }
+    finally { pEls.momentPostBtn.disabled = false; }
+  };
+
+  function localPhase2Cleanup() {
+    if (ownProfileUnsub) { ownProfileUnsub(); ownProfileUnsub = null; }
+    if (momentsUnsub) { momentsUnsub(); momentsUnsub = null; }
+    commentUnsubs.forEach(u => { try { u(); } catch (_) {} });
+    commentUnsubs.clear(); expandedMoments.clear(); likedMoments.clear();
+    myPublicProfile = null; viewingUid = null; viewingProfile = null;
+    momentsDocs = []; profileFormDirty = false;
+  }
 })();
 
 // click-next: tap stage = next partner
