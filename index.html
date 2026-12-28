@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TalkBridge Beta — Urdu/Hindi + English Practice Video Chat</title>
 <meta name="description" content="Closed 18+ beta for random one-to-one video chat focused on Urdu/Hindi conversation and English practice.">
-<link rel="stylesheet" href="css/styles.css?v=88">
+<link rel="stylesheet" href="css/styles.css?v=89">
 </head>
 <body><div id="splash"><div class="splash-tv"><i></i></div></div>
 <span id="authStatus" class="hidden"></span>
@@ -13,7 +13,7 @@
 <main id="start">
   <section id="setupBanner" class="banner hidden"></section>
 
-  <section id="authCard" class="card auth-split hidden"><div class="auth-video"><img src="img2.jpg?v=88" style="width:100%;height:100%;object-fit:cover"><span class="online-dot"></span></div><div class="auth-form">
+  <section id="authCard" class="card auth-split hidden"><div class="auth-video"><img src="img2.jpg?v=89" style="width:100%;height:100%;object-fit:cover"><span class="online-dot"></span></div><div class="auth-form">
     <h2>Become a TalkBridge member!</h2><div class="splash-tv small-tv"><i></i></div>
     <div class="row"><button id="fbBtn" class="btn">f&nbsp; Continue with FB</button><button id="googleBtn" class="btn">G&nbsp; Continue with Google</button></div><p class="ageagree">I confirm that I am at least 18 years old. I accept <a href="#rules">User Agreement</a>.</p>
     
@@ -25,6 +25,11 @@
       <button id="tabVoiceBtn" class="tb-tab" type="button" role="tab" aria-selected="false">Voice Rooms</button>
       <button id="tabMomentsBtn" class="tb-tab" type="button" role="tab" aria-selected="false">Moments</button>
       <button id="tabProfileBtn" class="tb-tab" type="button" role="tab" aria-selected="false">Profile</button>
+    </div>
+    <div id="walletBar" class="wallet-bar" aria-label="Wallet balance">
+      <span id="walletPillCoins" class="wallet-pill">🪙 0 free coins</span>
+      <span id="walletPillDiamonds" class="wallet-pill diamonds">💎 0 test Diamonds</span>
+      <span class="wallet-note">Free test coins only — buying coins coming soon.</span>
     </div>
 
     <section id="voiceSection" class="voice-section hidden" aria-label="Voice Rooms">
@@ -60,6 +65,10 @@
 
         <h3 class="voice-list-title">Live rooms</h3>
         <div id="voiceRoomList" class="voice-room-list"></div>
+
+        <h3 class="voice-list-title">🏆 Weekly top hosts</h3>
+        <p class="voice-sub">Most free-coin gifts received in the last 7 days. Real gifts only.</p>
+        <div id="weeklyGiftBoard" class="gift-board"></div>
       </div>
 
       <div id="voiceRoomScreen" class="hidden">
@@ -68,6 +77,7 @@
           <p id="vrMeta" class="voice-sub"></p>
           <p class="voice-listeners"><span class="voice-live-dot"></span><span id="vrListeners">0</span> in room</p>
           <div class="voice-head-actions">
+            <button id="vrGiftBtn" class="btn gift-open-btn" type="button">🎁 Send gift</button>
             <button id="vrFollowBtn" class="btn" type="button">Follow host</button>
             <button id="vrHostProfileBtn" class="btn" type="button">Host profile</button>
             <button id="vrReportHostBtn" class="btn danger" type="button">Report host</button>
@@ -76,6 +86,30 @@
         </div>
 
         <div id="vrSeats" class="voice-seats" aria-label="Host and mic seats"></div>
+
+        <div id="giftAnimation" class="gift-animation hidden" aria-hidden="true">
+          <div id="giftAnimationEmoji" class="gift-animation-emoji">🎁</div>
+          <div id="giftAnimationText" class="gift-animation-text"></div>
+        </div>
+
+        <div id="giftPanel" class="gift-panel card hidden" aria-label="Send a gift">
+          <h3>🎁 Send a gift</h3>
+          <p class="voice-sub">Free test coins only — buying coins coming soon. Receiver gets test Diamonds (no cash value yet).</p>
+          <label>Send to
+            <select id="giftReceiver"></select>
+          </label>
+          <div id="giftGrid" class="gift-grid"></div>
+          <p id="giftConfirmText" class="gift-confirm"></p>
+          <div class="gift-panel-actions">
+            <button id="giftSendBtn" class="btn primary" type="button">Send gift</button>
+            <button id="giftCancelBtn" class="btn" type="button">Cancel</button>
+          </div>
+        </div>
+
+        <div class="gift-board-card card">
+          <h3>🏆 Room gifts today</h3>
+          <div id="roomGiftBoard" class="gift-board"></div>
+        </div>
 
         <div class="voice-controls">
           <button id="vrTakeSeatBtn" class="btn primary" type="button">Take a seat</button>
@@ -88,6 +122,7 @@
 
         <div class="voice-chat card">
           <h3>Room chat <span class="voice-free">free</span></h3>
+          <div id="vrGiftFeed" class="gift-feed" aria-label="Gift feed"></div>
           <div id="vrChatLog" class="chat-log voice-chat-log"></div>
           <div class="voice-chat-row">
             <input id="vrChatInput" type="text" maxlength="500" placeholder="Type a message…" autocomplete="off">
@@ -132,6 +167,30 @@
           <span><strong id="profileGifts">0</strong> Gifts received</span>
         </div>
         <button id="profileFollowBtn" class="btn primary hidden" type="button">Follow</button>
+      </div>
+
+      <div id="walletCard" class="wallet-card card">
+        <h3>👛 My wallet</h3>
+        <p class="wallet-free-note">Free test coins only — buying coins coming soon. Test Diamonds have no cash value yet and cannot be withdrawn.</p>
+        <div class="wallet-balances">
+          <span><strong id="walletCoins">0</strong> free coins</span>
+          <span><strong id="walletDiamonds">0</strong> test Diamonds</span>
+        </div>
+        <div class="profile-counts">
+          <span><strong id="walletTotalGifted">0</strong> Gifted</span>
+          <span><strong id="walletTotalReceived">0</strong> Received (coins)</span>
+        </div>
+        <button id="walletCheckinBtn" class="btn primary" type="button">Daily check-in +5 free coins</button>
+        <p id="walletStatus" class="voice-status" role="status"></p>
+        <h4>Buy coins</h4>
+        <div class="coin-packs">
+          <button class="btn coin-pack" type="button" disabled>100 coins<br><small>Coming soon</small></button>
+          <button class="btn coin-pack" type="button" disabled>550 coins<br><small>Coming soon</small></button>
+          <button class="btn coin-pack" type="button" disabled>1,200 coins<br><small>Coming soon</small></button>
+          <button class="btn coin-pack" type="button" disabled>3,000 coins<br><small>Coming soon</small></button>
+        </div>
+        <h4>Transaction history</h4>
+        <div id="walletHistory" class="wallet-history"></div>
       </div>
 
       <div id="profileEditCard" class="voice-create card">
@@ -215,19 +274,19 @@
     </aside>
   </section>
 </main>
-<nav class="mainnav"><strong>TalkBridge</strong><a href="#start">Start</a><a href="#about">About Chat</a><a href="#why">Why TalkBridge</a><a href="#faq">FAQ</a><a href="#rules">Rules</a></nav><section class="orange"><h2>Talk with new people around the world</h2><p>Random one-to-one video chat. Talk, smile, tap screen for next.</p><div class="orange-grid"><div><h3>Meet instantly</h3><p>Press Start and connect with a real partner. Choose your country and start talking.</p></div><div class="phone"><img src="img3.jpg?v=88" style="width:100%;height:100%;object-fit:cover"></div><div><h3>Simple and fun</h3><ul><li>Country filter</li><li>Tap screen for next</li><li>Report and block</li><li>Mobile friendly</li></ul></div></div><button class="cta" onclick="window.scrollTo({top:0,behavior:'smooth'})">Start Chatting Now!</button></section><section class="carousel"><h2>Meet. Talk. Smile.</h2><div class="slides"><figure><img src="img1.jpg?v=88" alt="TalkBridge partner smiling on video chat"><figcaption>Meet new people</figcaption></figure><figure><img src="img5.jpg?v=88" alt="TalkBridge video chat partner"><figcaption>Talk face to face</figcaption></figure><figure><img src="img6.jpg?v=88" alt="TalkBridge friendly video chat"><figcaption>Tap for next</figcaption></figure></div><div class="dots">● ○ ○</div></section><section id="about" class="aboutband"><h2>About Chat</h2><p>TalkBridge is random one-to-one video chat. Meet new people from your country or around the world, talk face to face, and move to the next partner anytime.</p><img class="bandimg" src="img4.jpg?v=88" alt="TalkBridge video chat"><div class="cols3"><div><h3>Easy to start</h3><p>Sign in, allow camera, press Start. No complicated setup.</p></div><div><h3>Private and safe</h3><p>Report and block controls keep you in control of every chat.</p></div><div><h3>Meet worldwide</h3><p>Choose partner country and discover new cultures and languages.</p></div></div><button class="cta" onclick="scrollTo({top:0,behavior:'smooth'})">Start Chatting Now!</button></section>
+<nav class="mainnav"><strong>TalkBridge</strong><a href="#start">Start</a><a href="#about">About Chat</a><a href="#why">Why TalkBridge</a><a href="#faq">FAQ</a><a href="#rules">Rules</a></nav><section class="orange"><h2>Talk with new people around the world</h2><p>Random one-to-one video chat. Talk, smile, tap screen for next.</p><div class="orange-grid"><div><h3>Meet instantly</h3><p>Press Start and connect with a real partner. Choose your country and start talking.</p></div><div class="phone"><img src="img3.jpg?v=89" style="width:100%;height:100%;object-fit:cover"></div><div><h3>Simple and fun</h3><ul><li>Country filter</li><li>Tap screen for next</li><li>Report and block</li><li>Mobile friendly</li></ul></div></div><button class="cta" onclick="window.scrollTo({top:0,behavior:'smooth'})">Start Chatting Now!</button></section><section class="carousel"><h2>Meet. Talk. Smile.</h2><div class="slides"><figure><img src="img1.jpg?v=89" alt="TalkBridge partner smiling on video chat"><figcaption>Meet new people</figcaption></figure><figure><img src="img5.jpg?v=89" alt="TalkBridge video chat partner"><figcaption>Talk face to face</figcaption></figure><figure><img src="img6.jpg?v=89" alt="TalkBridge friendly video chat"><figcaption>Tap for next</figcaption></figure></div><div class="dots">● ○ ○</div></section><section id="about" class="aboutband"><h2>About Chat</h2><p>TalkBridge is random one-to-one video chat. Meet new people from your country or around the world, talk face to face, and move to the next partner anytime.</p><img class="bandimg" src="img4.jpg?v=89" alt="TalkBridge video chat"><div class="cols3"><div><h3>Easy to start</h3><p>Sign in, allow camera, press Start. No complicated setup.</p></div><div><h3>Private and safe</h3><p>Report and block controls keep you in control of every chat.</p></div><div><h3>Meet worldwide</h3><p>Choose partner country and discover new cultures and languages.</p></div></div><button class="cta" onclick="scrollTo({top:0,behavior:'smooth'})">Start Chatting Now!</button></section>
 <section id="why" class="info"><h2>Why TalkBridge</h2><div class="whygrid"><div>
 <div class="q">How does matching work?</div><div class="a">Press Start and we connect you with another online partner.</div>
 <div class="q">Is it free?</div><div class="a">Yes, TalkBridge beta is free to use.</div>
 <div class="q">Can I choose country?</div><div class="a">Yes, select your country and partner country before Start.</div>
 <div class="q">How do I stay safe?</div><div class="a">Never share personal details. Use Report and Block anytime.</div>
-</div><div class="phone"><img src="img7.jpg?v=88" style="width:100%;height:100%;object-fit:cover"></div></div></section>
-<section id="faq" class="info"><h2>FAQ</h2><img class="bandimg light" src="img8.jpg?v=88" alt="TalkBridge help">
+</div><div class="phone"><img src="img7.jpg?v=89" style="width:100%;height:100%;object-fit:cover"></div></div></section>
+<section id="faq" class="info"><h2>FAQ</h2><img class="bandimg light" src="img8.jpg?v=89" alt="TalkBridge help">
 <div class="q">How do I start?</div><div class="a">Continue with Google, allow camera and microphone, press Start.</div>
 <div class="q">Camera not showing?</div><div class="a">Allow camera permission in browser and reload page.</div>
 <div class="q">How change partner?</div><div class="a">Tap the video screen.</div>
 <div class="q">Why no partner found?</div><div class="a">Wait a little or change partner country to Any.</div></section>
-<section id="rules" class="info rules"><h2>Rules</h2><p>TalkBridge is for respectful adult conversation. By using it you agree to these rules.</p><img class="bandimg light" src="img9.jpg?v=88" alt="Chat safely on TalkBridge">
+<section id="rules" class="info rules"><h2>Rules</h2><p>TalkBridge is for respectful adult conversation. By using it you agree to these rules.</p><img class="bandimg light" src="img9.jpg?v=89" alt="Chat safely on TalkBridge">
 <h3>1. Be respectful</h3><ul><li>No harassment or hate</li><li>No nudity or sexual content</li></ul>
 <h3>2. Real camera only</h3><ul><li>No fake video, photos or recordings as camera</li></ul>
 <h3>3. No spam</h3><ul><li>No advertising, links or scams</li></ul>
@@ -241,6 +300,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script src="js/config.js"></script>
-<script src="js/app.js?v=88"></script>
+<script src="js/app.js?v=89"></script>
 <script>function showSec(id){["privacy","safety"].forEach(x=>document.getElementById(x).style.display=x==id?"block":"none");document.getElementById(id)?.scrollIntoView()}document.querySelectorAll("a[href='#privacy'],a[href='#safety']").forEach(a=>a.onclick=e=>{e.preventDefault();showSec(a.hash.slice(1))})</script></body>
 </html>
