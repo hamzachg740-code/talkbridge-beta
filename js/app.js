@@ -251,8 +251,8 @@
   }
 
   els.startBtn.onclick = async () => { try { await joinQueueAndMatch(); } catch (e) { searching=false; els.startBtn.disabled=false; setStatus("Match error: " + e.message); } };
-  els.stopBtn.onclick = () => stopAll(true);
-  els.nextBtn.onclick = async () => { await endCurrentRoom("next"); await joinQueueAndMatch(); };
+  els.stopBtn.onclick = async () => { await stopAll(true); if(!previewStream || !previewStream.active) await els.previewBtn.onclick(); else els.localPreview.srcObject=previewStream; };
+  els.nextBtn.onclick = async () => { const snap=await db.collection("queue").where("status","==","waiting").get().catch(()=>null); const others=snap?snap.docs.filter(d=>{if(d.id===user.uid)return false;const h=d.data().heartbeatAt;return !h||(Date.now()-h<90000);}).length:0; if(!others){setStatus("No next user online. Staying with current partner.");return;} await endCurrentRoom("next"); await joinQueueAndMatch(); };
 
 
   els.reportBtn.onclick = async () => {
@@ -278,7 +278,7 @@
 })();
 
 // click-next: tap stage = next partner
-document.querySelector('.stage')?.addEventListener('click',e=>{if(e.target.closest('button,select,a'))return; const n=document.getElementById('nextBtn'); if(n&&!n.disabled)n.click();});
+document.querySelector('.remote-wrap')?.addEventListener('click',e=>{if(e.target.closest('button,select,a'))return; const n=document.getElementById('nextBtn'); if(n&&!n.disabled)n.click();});
 
 // v43: I am tile saves choice; Start/Stop/Report/Block tiles mirror real button state
 (function(){var iam=document.getElementById('iamTile');if(iam){var saved=localStorage.getItem('talkbridge-iam');if(saved)iam.value=saved;iam.addEventListener('change',function(){localStorage.setItem('talkbridge-iam',iam.value);});}
