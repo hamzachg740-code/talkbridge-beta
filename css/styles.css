@@ -206,3 +206,74 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 
 /* v86: No partner yet / video labels white on dark pill (was dark text, invisible) */
 .video-label{color:#fff!important}
+
+/* v87: Phase 1 voice rooms (SUGO-style model, TalkBridge original).
+   Palette matches existing look: orange #f05a28, green #35a97e, light grey page.
+   Lesson from v86: text on dark pills/cards is always white. */
+.tb-tabs{display:flex;gap:8px;max-width:1170px;margin:10px auto;padding:0 10px}
+.tb-tab{flex:1;border:2px solid #e5e7eb;background:#fff;color:#222;border-radius:999px;padding:13px 10px;font-size:17px;font-weight:800;cursor:pointer}
+.tb-tab.active{background:#f05a28;border-color:#f05a28;color:#fff}
+.voice-section{max-width:900px;margin:0 auto;padding:6px 12px 28px;color:#222}
+.voice-section h2{font-size:30px;margin:10px 0 4px;color:#f05a28}
+.voice-section h3{margin:8px 0}
+.voice-sub{color:#555;line-height:1.5;margin:4px 0 10px}
+.voice-status{color:#0a7a55;font-weight:700;min-height:20px;line-height:1.45}
+.voice-section .btn{background:#eef2ff;color:#111827;border:1px solid #d1d5db}
+.voice-section .btn.primary{background:linear-gradient(#7ad7ae,#35a97e);color:#fff;border-color:#35a97e}
+.voice-section .btn.danger{background:#fee2e2;color:#991b1b;border-color:#fecaca}
+.voice-section .btn:disabled{opacity:.45;cursor:default}
+.voice-create{margin:12px 0}
+.voice-create label{margin:10px 0}
+.voice-form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#voiceCreateBtn{width:100%;padding:15px;font-size:17px;margin-top:6px}
+.voice-list-title{font-size:21px;margin-top:20px}
+.voice-room-list{display:grid;gap:12px}
+.voice-room-card{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(0,0,0,.07)}
+.voice-room-card h4{margin:0 0 6px;font-size:19px;color:#222;overflow-wrap:anywhere}
+.voice-room-meta{color:#555;line-height:1.55;margin:0 0 12px;overflow-wrap:anywhere}
+.voice-pill{display:inline-block;background:#111827;color:#fff!important;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700;margin:0 6px 6px 0}
+.voice-join-btn{width:100%;padding:13px;font-size:16px}
+.voice-empty{background:#fff;border:1px dashed #d1d5db;border-radius:16px;padding:22px;text-align:center;color:#555}
+.voice-room-head{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:16px;margin-top:8px}
+.voice-room-head h3{font-size:24px;margin:0 0 4px;overflow-wrap:anywhere}
+.voice-listeners{font-weight:800;color:#222;margin:8px 0}
+.voice-live-dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#22c55e;margin-right:7px;box-shadow:0 0 0 4px rgba(34,197,94,.22)}
+.voice-head-actions{display:flex;gap:8px;flex-wrap:wrap}
+.voice-seats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.voice-seat{background:#141d3d;color:#fff!important;border:2px solid #2a3868;border-radius:16px;padding:14px 8px;text-align:center;min-height:118px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.voice-seat.host-seat{background:#f05a28;border-color:#f05a28}
+.voice-seat.empty-seat{background:#eef2ff;color:#64748b!important;border-style:dashed}
+.voice-seat.speaking{border-color:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.45)}
+.voice-seat-avatar{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.22);color:#fff!important;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900}
+.empty-seat .voice-seat-avatar{background:#fff;color:#94a3b8!important}
+.voice-seat-name{font-weight:800;color:#fff!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty-seat .voice-seat-name{color:#64748b!important;font-weight:600}
+.voice-seat-tag{background:rgba(0,0,0,.55);color:#fff!important;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:700}
+.voice-seat-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+.voice-seat-actions button{border:0;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:800;background:#fff;color:#111827;cursor:pointer}
+.voice-seat-actions button.danger{background:#fee2e2;color:#991b1b}
+.voice-controls{display:flex;gap:8px;flex-wrap:wrap}
+.voice-controls .btn{flex:1 1 30%;padding:14px 8px;font-size:15px}
+.voice-chat{margin-top:14px}
+.voice-free{background:#dcfce7;color:#166534;border-radius:999px;padding:3px 10px;font-size:13px;vertical-align:middle}
+.voice-chat-log{height:220px}
+.voice-chat-log .msg{color:#fff!important;overflow-wrap:anywhere}
+.voice-chat-log .msg-author{font-weight:900;color:#7ad7ae!important;display:block;margin-bottom:2px}
+.voice-chat-log .msg.me .msg-author{color:#bbf7d0!important}
+.voice-chat-row{display:flex;gap:8px;margin-top:10px}
+.voice-chat-row input{flex:1;margin-top:0;min-width:0}
+.voice-chat-row .btn{flex:none;padding:12px 20px}
+@media(max-width:760px){
+  .tb-tabs{padding:0 8px;margin:8px auto}
+  .tb-tab{font-size:16px;padding:12px 6px}
+  .voice-section{padding:4px 8px 24px}
+  .voice-section h2{font-size:26px}
+  .voice-form-row{grid-template-columns:1fr 1fr;gap:8px}
+  .voice-seats{grid-template-columns:repeat(3,1fr);gap:7px}
+  .voice-seat{min-height:104px;padding:10px 4px;border-radius:13px}
+  .voice-seat-avatar{width:36px;height:36px;font-size:17px}
+  .voice-seat-name{font-size:13px}
+  .voice-seat-actions button{padding:5px 7px;font-size:11px}
+  .voice-head-actions .btn{flex:1 1 30%;padding:10px 4px;font-size:13px}
+  .voice-controls .btn{flex:1 1 45%}
+}
