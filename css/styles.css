@@ -371,3 +371,20 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
   .gift-animation-emoji{font-size:76px}
   .gift-animation-text{font-size:15px}
 }
+
+/* v90: pricing + policy pages, visible signed-out for merchant review. */
+.mainnav{overflow-x:auto;white-space:nowrap}
+.policy{line-height:1.65}
+.policy h3{margin:22px 0 6px;color:#111827}
+.policy p,.policy li{color:#374151}
+.policy a{color:#c2410c;font-weight:700;overflow-wrap:anywhere}
+.price-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0}
+.price-card{background:#111827;color:#fff;border-radius:16px;padding:22px 10px;text-align:center}
+.price-coins{font-size:20px;font-weight:800}
+.price-amount{font-size:26px;font-weight:900;color:#ffd166;margin-top:8px}
+.foot a{color:inherit}
+@media(max-width:760px){
+  .price-grid{grid-template-columns:repeat(2,1fr)}
+  .policy{padding:40px 18px}
+  .mainnav{gap:20px}
+}
