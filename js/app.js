@@ -50,6 +50,7 @@
       } else {
         // New / not-registered visitor: only now show sign-in.
         inviteVerified = false;
+        localVoiceCleanup("");
         show(els.appCard, false);
         els.authCard.style.visibility = "visible";
         show(els.authCard, true);
@@ -67,6 +68,7 @@
     }, { merge: true });
     show(els.authCard, false); show(els.appCard, true); setStatus("Camera off. Press Start.");
     startActiveUsersCount();
+    startVoiceRoomList();
     return true;
   }
 
@@ -95,7 +97,7 @@
   const validEmail = () => { const e = cleanEmail(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) { alert("Please enter a correct email like you@gmail.com — no spaces."); els.email.focus(); return null; } if (els.password.value.length < 6) { alert("Password must be at least 6 characters."); return null; } return e; };
   els.fbBtn.onclick = async () => { try { await auth.signInWithPopup(new firebase.auth.FacebookAuthProvider()); await verifyInviteAndOpen(); } catch(e){ alert("Facebook sign-in is being connected. Please use Continue with Google for now."); } };
   els.googleBtn.onclick = async () => { try { await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider()); await verifyInviteAndOpen(); } catch (e) { alert("Google error: "+e.code+" "+e.message); } };
-  if(els.signOutBtn) els.signOutBtn.onclick = async () => { await stopAll(false); if (auth) await auth.signOut(); location.reload(); };
+  if(els.signOutBtn) els.signOutBtn.onclick = async () => { await leaveVoiceRoom(); await stopAll(false); if (auth) await auth.signOut(); location.reload(); };
 
   els.previewBtn.onclick = async () => {
     try {
@@ -250,7 +252,7 @@
     if (updateUi !== false) { els.startBtn.disabled = !configured; els.stopBtn.disabled = true; setStatus("Stopped."); }
   }
 
-  els.startBtn.onclick = async () => { try { await joinQueueAndMatch(); } catch (e) { searching=false; els.startBtn.disabled=false; setStatus("Match error: " + e.message); } };
+  els.startBtn.onclick = async () => { try { await leaveVoiceRoom(); await joinQueueAndMatch(); } catch (e) { searching=false; els.startBtn.disabled=false; setStatus("Match error: " + e.message); } };
   els.stopBtn.onclick = async () => { await stopAll(true); if(!previewStream || !previewStream.active) await els.previewBtn.onclick(); else els.localPreview.srcObject=previewStream; };
   els.nextBtn.onclick = async () => { const snap=await db.collection("queue").where("status","==","waiting").get().catch(()=>null); const others=snap?snap.docs.filter(d=>{if(d.id===user.uid)return false;const h=d.data().heartbeatAt;return !h||(Date.now()-h<90000);}).length:0; if(!others){setStatus("No next user online. Staying with current partner.");return;} await endCurrentRoom("next"); await joinQueueAndMatch(); };
 
@@ -274,6 +276,506 @@
   window.addEventListener("beforeunload", () => {
     if (db && user) db.collection("queue").doc(user.uid).delete().catch(() => {});
     if (room) room.disconnect();
+    voiceBeforeUnload();
+  });
+
+  // ===== v87 Phase 1: Voice Rooms (SUGO-style model, TalkBridge original) =====
+  // Separate LiveKit Room instance from the 1-to-1 video room. Joining a voice
+  // room stops video search/call first; pressing video Start leaves voice first.
+  // Seat/mute enforcement is client-side beta-grade (see DEPLOY.md): a modified
+  // client could publish audio without a seat. Move to server-side LiveKit
+  // grants (canPublish by seat) before public launch or payments.
+  const vEls = {
+    tabVideoBtn: $("tabVideoBtn"), tabVoiceBtn: $("tabVoiceBtn"), voiceSection: $("voiceSection"),
+    voiceHome: $("voiceHome"), voiceStatus: $("voiceStatus"), voiceTitle: $("voiceTitle"),
+    voiceTopic: $("voiceTopic"), voiceLanguage: $("voiceLanguage"), voiceCreateBtn: $("voiceCreateBtn"),
+    voiceRoomList: $("voiceRoomList"), voiceRoomScreen: $("voiceRoomScreen"),
+    vrTitle: $("vrTitle"), vrMeta: $("vrMeta"), vrListeners: $("vrListeners"),
+    vrFollowBtn: $("vrFollowBtn"), vrReportHostBtn: $("vrReportHostBtn"), vrBlockHostBtn: $("vrBlockHostBtn"),
+    vrSeats: $("vrSeats"), vrTakeSeatBtn: $("vrTakeSeatBtn"), vrLeaveSeatBtn: $("vrLeaveSeatBtn"),
+    vrMicBtn: $("vrMicBtn"), vrLeaveBtn: $("vrLeaveBtn"), vrEndBtn: $("vrEndBtn"),
+    vrStatus: $("vrStatus"), vrChatLog: $("vrChatLog"), vrChatInput: $("vrChatInput"),
+    vrChatSendBtn: $("vrChatSendBtn"), vrAudio: $("vrAudio")
+  };
+  let voiceListUnsub = null, voiceListDocs = [], voiceListTimer = null;
+  let voiceRoomUnsub = null, voiceMsgUnsub = null, voiceLKRoom = null;
+  let voiceRoomId = null, voiceRoomData = null, voiceAudioEls = [];
+  let voiceHeartbeatTimer = null, voiceCounted = false, voiceJoining = false;
+  let voiceMicWanted = true, voiceFollowingHost = false, voiceEnding = false;
+
+  function myDisplayName() {
+    if (!user) return "User";
+    return user.displayName || (user.email ? user.email.split("@")[0] : "") || "User";
+  }
+  function setVoiceStatus(text) { if (vEls.voiceStatus) vEls.voiceStatus.textContent = text || ""; }
+  function setRoomStatus(text) { if (vEls.vrStatus) vEls.vrStatus.textContent = text || ""; }
+  function isVoiceHost(data) { return !!(user && data && data.hostUid === user.uid); }
+  function mySeatIndex(data) {
+    if (!user || !data || !Array.isArray(data.seats)) return -1;
+    return data.seats.findIndex(s => s && s.uid === user.uid);
+  }
+  function heartbeatMs(data) {
+    const h = data && data.heartbeatAt;
+    if (typeof h === "number") return h;
+    if (h && h.toMillis) return h.toMillis();
+    const c = data && data.createdAt;
+    if (c && c.toMillis) return c.toMillis();
+    return 0;
+  }
+  function roomIsFresh(data) { return Date.now() - heartbeatMs(data) < 3 * 60 * 1000; }
+
+  // --- Tabs: video tab is the exact v86 stage/tiles; voice tab swaps them out ---
+  function videoTabEls() {
+    return Array.from(els.appCard.querySelectorAll(".stage,.startnotice,.tiles4,.small-controls,.side"));
+  }
+  function showTab(which) {
+    const voice = which === "voice";
+    videoTabEls().forEach(el => el.classList.toggle("hidden", voice));
+    show(vEls.voiceSection, voice);
+    vEls.tabVideoBtn.classList.toggle("active", !voice);
+    vEls.tabVoiceBtn.classList.toggle("active", voice);
+    vEls.tabVideoBtn.setAttribute("aria-selected", String(!voice));
+    vEls.tabVoiceBtn.setAttribute("aria-selected", String(voice));
+    if (voice && user && db) startVoiceRoomList();
+  }
+  if (vEls.tabVideoBtn) vEls.tabVideoBtn.onclick = () => showTab("video");
+  if (vEls.tabVoiceBtn) vEls.tabVoiceBtn.onclick = () => showTab("voice");
+
+  // --- Live room list: real rooms, real counts, stale rooms hidden ---
+  function startVoiceRoomList() {
+    if (!db || !user || voiceListUnsub) return;
+    voiceListUnsub = db.collection("voiceRooms").where("status", "==", "live").onSnapshot((snap) => {
+      voiceListDocs = snap.docs.map(d => ({ id: d.id, data: d.data() || {} }));
+      renderVoiceRoomList();
+    }, (e) => setVoiceStatus("Voice rooms error: " + e.message));
+    if (!voiceListTimer) voiceListTimer = setInterval(renderVoiceRoomList, 30000); // drop stale rooms
+  }
+  function renderVoiceRoomList() {
+    const list = vEls.voiceRoomList;
+    if (!list) return;
+    list.textContent = "";
+    const rooms = voiceListDocs
+      .filter(r => roomIsFresh(r.data))
+      .sort((a, b) => heartbeatMs(b.data) - heartbeatMs(a.data));
+    if (!rooms.length) {
+      const empty = document.createElement("div");
+      empty.className = "voice-empty";
+      empty.textContent = "No live rooms yet. Create the first room.";
+      list.appendChild(empty);
+      return;
+    }
+    rooms.forEach(({ id, data }) => {
+      const card = document.createElement("div"); card.className = "voice-room-card";
+      const h = document.createElement("h4"); h.textContent = data.title || "Voice room";
+      const meta = document.createElement("p"); meta.className = "voice-room-meta";
+      [data.topic || "General", data.language || "Urdu"].forEach(t => {
+        const pill = document.createElement("span"); pill.className = "voice-pill"; pill.textContent = t;
+        meta.appendChild(pill);
+      });
+      const line = document.createElement("span");
+      const n = Math.max(0, Number(data.listeners) || 0);
+      line.textContent = "Host: " + (data.hostName || "Host") + " · " + n + (n === 1 ? " person" : " people") + " in room";
+      meta.appendChild(line);
+      const join = document.createElement("button");
+      join.type = "button"; join.className = "btn primary voice-join-btn";
+      join.textContent = id === voiceRoomId ? "You are in this room" : "Join room";
+      join.disabled = voiceJoining || id === voiceRoomId;
+      join.onclick = () => joinVoiceRoom(id).catch(e => setVoiceStatus("Join error: " + e.message));
+      card.appendChild(h); card.appendChild(meta); card.appendChild(join);
+      list.appendChild(card);
+    });
+  }
+
+  // --- Create room, then join it as host ---
+  async function createVoiceRoom() {
+    if (!user || !db) { setVoiceStatus("Sign in first."); return; }
+    if (voiceJoining) return;
+    const topic = vEls.voiceTopic.value, language = vEls.voiceLanguage.value;
+    const title = (vEls.voiceTitle.value.trim() || (topic + " room")).slice(0, 80);
+    const roomId = "voice_" + user.uid + "_" + Date.now();
+    vEls.voiceCreateBtn.disabled = true;
+    try {
+      await db.collection("voiceRooms").doc(roomId).set({
+        hostUid: user.uid, hostName: myDisplayName(), title, topic, language,
+        status: "live", seats: [null, null, null, null, null, null, null, null],
+        listeners: 0, heartbeatAt: Date.now(),
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      vEls.voiceTitle.value = "";
+      await joinVoiceRoom(roomId);
+    } catch (e) {
+      // Do not leave a ghost live room if joining our own room failed.
+      await db.collection("voiceRooms").doc(roomId).update({ status: "ended" }).catch(() => {});
+      setVoiceStatus("Create room error: " + e.message);
+    } finally { vEls.voiceCreateBtn.disabled = false; }
+  }
+  if (vEls.voiceCreateBtn) vEls.voiceCreateBtn.onclick = () => createVoiceRoom();
+
+  // --- Join / leave ---
+  async function joinVoiceRoom(roomId) {
+    if (!user || !db || voiceJoining || roomId === voiceRoomId) return;
+    voiceJoining = true; voiceEnding = false; voiceMicWanted = true;
+    try {
+      if (voiceRoomId) await leaveVoiceRoom();
+      // Voice and video never run together: stop search/call and camera preview.
+      if (searching || room || currentRoomId) await stopAll(true);
+      if (previewStream) {
+        previewStream.getTracks().forEach(t => t.stop());
+        previewStream = null; els.localPreview.srcObject = null;
+      }
+      const ref = db.collection("voiceRooms").doc(roomId);
+      const snap = await ref.get();
+      if (!snap.exists) throw new Error("Room not found.");
+      const data = snap.data() || {};
+      if (data.status !== "live") throw new Error("This room has ended.");
+      if (data.hostUid !== user.uid && !roomIsFresh(data)) throw new Error("This room is no longer live.");
+
+      const token = await fetchLiveKitToken(roomId);
+      const LK = window.LivekitClient;
+      const lkRoom = new LK.Room({ adaptiveStream: false, dynacast: false });
+      lkRoom.on(LK.RoomEvent.TrackSubscribed, (track) => {
+        if (track.kind !== "audio") return; // voice rooms are audio-only
+        const el = track.attach();
+        el.autoplay = true; el.style.display = "none";
+        vEls.vrAudio.appendChild(el); voiceAudioEls.push(el);
+        if (el.play) el.play().catch(() => {});
+      });
+      lkRoom.on(LK.RoomEvent.TrackUnsubscribed, (track) => { track.detach().forEach(el => el.remove()); });
+      lkRoom.on(LK.RoomEvent.ActiveSpeakersChanged, (speakers) => {
+        const ids = new Set((speakers || []).map(p => p.identity));
+        vEls.vrSeats.querySelectorAll("[data-uid]").forEach(el => {
+          el.classList.toggle("speaking", ids.has(el.getAttribute("data-uid")));
+        });
+      });
+      await lkRoom.connect(cfg.livekit.url, token);
+      voiceLKRoom = lkRoom; voiceRoomId = roomId; voiceRoomData = data;
+
+      await ref.update({ listeners: firebase.firestore.FieldValue.increment(1) }).catch(() => {});
+      voiceCounted = true;
+
+      if (voiceRoomUnsub) voiceRoomUnsub();
+      voiceRoomUnsub = ref.onSnapshot((s) => {
+        if (!s.exists) { localVoiceCleanup("Room closed."); return; }
+        voiceRoomData = s.data() || {};
+        if (voiceRoomData.status !== "live" && !voiceEnding) {
+          const wasHost = isVoiceHost(voiceRoomData);
+          leaveVoiceRoom().then(() => setVoiceStatus(wasHost ? "Room ended." : "The host ended this room."));
+          return;
+        }
+        renderVoiceRoom();
+        syncVoiceMic().catch(() => {});
+      }, (e) => setRoomStatus("Room error: " + e.message));
+
+      subscribeVoiceChat(roomId);
+      refreshFollowState().catch(() => {});
+      if (isVoiceHost(data)) startVoiceHeartbeat();
+      show(vEls.voiceHome, false); show(vEls.voiceRoomScreen, true);
+      renderVoiceRoom();
+      await syncVoiceMic().catch(e => setRoomStatus("Mic error: " + e.message));
+      setRoomStatus(isVoiceHost(data) ? "You are live as host. Your mic is on." : "You joined as listener. Take a seat to speak.");
+    } finally {
+      voiceJoining = false;
+      renderVoiceRoomList();
+    }
+  }
+
+  function startVoiceHeartbeat() {
+    if (voiceHeartbeatTimer) clearInterval(voiceHeartbeatTimer);
+    voiceHeartbeatTimer = setInterval(() => {
+      if (voiceRoomId && user) {
+        db.collection("voiceRooms").doc(voiceRoomId).update({ heartbeatAt: Date.now() }).catch(() => {});
+      }
+    }, 30000);
+  }
+
+  async function decrementVoiceListeners(roomId) {
+    if (!db || !roomId) return;
+    const ref = db.collection("voiceRooms").doc(roomId);
+    await db.runTransaction(async (tx) => {
+      const s = await tx.get(ref);
+      if (!s.exists) return;
+      const n = Math.max(0, (Number(s.data().listeners) || 0) - 1);
+      tx.update(ref, { listeners: n });
+    }).catch(() => {});
+  }
+
+  // Local teardown only (no Firestore writes): used on sign-out / room deleted.
+  function localVoiceCleanup(message) {
+    if (voiceHeartbeatTimer) { clearInterval(voiceHeartbeatTimer); voiceHeartbeatTimer = null; }
+    if (voiceRoomUnsub) { voiceRoomUnsub(); voiceRoomUnsub = null; }
+    if (voiceMsgUnsub) { voiceMsgUnsub(); voiceMsgUnsub = null; }
+    voiceAudioEls.forEach(el => { try { el.pause(); el.srcObject = null; el.remove(); } catch (_) {} });
+    voiceAudioEls = [];
+    if (voiceLKRoom) { try { voiceLKRoom.disconnect(); } catch (_) {} voiceLKRoom = null; }
+    voiceRoomId = null; voiceRoomData = null; voiceCounted = false; voiceFollowingHost = false;
+    show(vEls.voiceRoomScreen, false); show(vEls.voiceHome, true);
+    if (message) setVoiceStatus(message);
+    renderVoiceRoomList();
+  }
+
+  async function leaveVoiceRoom() {
+    if (!voiceRoomId) { localVoiceCleanup(""); return; }
+    const roomId = voiceRoomId, data = voiceRoomData || {};
+    const wasHost = isVoiceHost(data), wasCounted = voiceCounted;
+    voiceEnding = true;
+    localVoiceCleanup("");
+    if (!db || !user) return;
+    const ref = db.collection("voiceRooms").doc(roomId);
+    if (wasHost) {
+      // Host leaving ends the room for everyone (no ghost host seat).
+      await ref.update({
+        status: "ended", listeners: 0,
+        endedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).catch(() => {});
+    } else {
+      // Clear my seat if I had one, then decrement presence (floor 0).
+      await db.runTransaction(async (tx) => {
+        const s = await tx.get(ref);
+        if (!s.exists) return;
+        const d = s.data() || {};
+        const seats = Array.isArray(d.seats) ? d.seats.slice() : [];
+        let changed = false;
+        seats.forEach((seat, i) => { if (seat && seat.uid === user.uid) { seats[i] = null; changed = true; } });
+        if (changed) tx.update(ref, { seats });
+      }).catch(() => {});
+      if (wasCounted) await decrementVoiceListeners(roomId);
+    }
+  }
+  function voiceBeforeUnload() {
+    if (!voiceRoomId || !db || !user) return;
+    const ref = db.collection("voiceRooms").doc(voiceRoomId);
+    if (isVoiceHost(voiceRoomData)) ref.update({ status: "ended", listeners: 0 }).catch(() => {});
+    else if (voiceCounted) ref.update({ listeners: firebase.firestore.FieldValue.increment(-1) }).catch(() => {});
+    if (voiceLKRoom) voiceLKRoom.disconnect();
+  }
+
+  // --- Mic: published only for host or seated user, unless host-muted ---
+  async function syncVoiceMic() {
+    if (!voiceLKRoom || !voiceRoomData || !user) return;
+    const seatIdx = mySeatIndex(voiceRoomData);
+    const seat = seatIdx >= 0 ? voiceRoomData.seats[seatIdx] : null;
+    const canSpeak = isVoiceHost(voiceRoomData) || (seatIdx >= 0 && !(seat && seat.muted));
+    const micOn = !!voiceLKRoom.localParticipant.isMicrophoneEnabled;
+    if (canSpeak && voiceMicWanted && !micOn) await voiceLKRoom.localParticipant.setMicrophoneEnabled(true);
+    else if ((!canSpeak || !voiceMicWanted) && micOn) await voiceLKRoom.localParticipant.setMicrophoneEnabled(false);
+    if (seat && seat.muted) setRoomStatus("The host muted your mic.");
+  }
+  if (vEls.vrMicBtn) vEls.vrMicBtn.onclick = async () => {
+    voiceMicWanted = !voiceMicWanted;
+    try { await syncVoiceMic(); setRoomStatus(voiceMicWanted ? "Mic on." : "Mic off."); }
+    catch (e) { setRoomStatus("Mic error: " + e.message); }
+  };
+
+  // --- Seats ---
+  async function takeVoiceSeat() {
+    if (!voiceRoomId || !user) return;
+    const ref = db.collection("voiceRooms").doc(voiceRoomId);
+    try {
+      const ok = await db.runTransaction(async (tx) => {
+        const s = await tx.get(ref);
+        if (!s.exists) return false;
+        const d = s.data() || {};
+        if (d.status !== "live" || d.hostUid === user.uid) return false;
+        const seats = Array.isArray(d.seats) ? d.seats.slice() : [null, null, null, null, null, null, null, null];
+        if (seats.some(seat => seat && seat.uid === user.uid)) return true;
+        const idx = seats.findIndex(seat => !seat);
+        if (idx < 0) return false;
+        seats[idx] = { uid: user.uid, name: myDisplayName(), muted: false };
+        tx.update(ref, { seats });
+        return true;
+      });
+      setRoomStatus(ok ? "You took a seat. Your mic is on." : "All seats are full.");
+      if (ok) { voiceMicWanted = true; await syncVoiceMic().catch(() => {}); }
+    } catch (e) { setRoomStatus("Seat error: " + e.message); }
+  }
+  async function leaveVoiceSeat() {
+    if (!voiceRoomId || !user) return;
+    const ref = db.collection("voiceRooms").doc(voiceRoomId);
+    await db.runTransaction(async (tx) => {
+      const s = await tx.get(ref);
+      if (!s.exists) return;
+      const seats = (Array.isArray(s.data().seats) ? s.data().seats : []).slice();
+      seats.forEach((seat, i) => { if (seat && seat.uid === user.uid) seats[i] = null; });
+      tx.update(ref, { seats });
+    }).catch(e => setRoomStatus("Seat error: " + e.message));
+    setRoomStatus("You left your seat. You are a listener now.");
+  }
+  async function hostSeatAction(index, action) {
+    if (!voiceRoomId || !isVoiceHost(voiceRoomData)) return;
+    const ref = db.collection("voiceRooms").doc(voiceRoomId);
+    await db.runTransaction(async (tx) => {
+      const s = await tx.get(ref);
+      if (!s.exists) return;
+      const seats = (Array.isArray(s.data().seats) ? s.data().seats : []).slice();
+      const seat = seats[index];
+      if (!seat) return;
+      if (action === "remove") seats[index] = null;
+      else if (action === "mute") seats[index] = { uid: seat.uid, name: seat.name, muted: true };
+      else if (action === "unmute") seats[index] = { uid: seat.uid, name: seat.name, muted: false };
+      tx.update(ref, { seats });
+    }).catch(e => setRoomStatus("Host action error: " + e.message));
+  }
+  if (vEls.vrTakeSeatBtn) vEls.vrTakeSeatBtn.onclick = () => takeVoiceSeat();
+  if (vEls.vrLeaveSeatBtn) vEls.vrLeaveSeatBtn.onclick = () => leaveVoiceSeat();
+  if (vEls.vrLeaveBtn) vEls.vrLeaveBtn.onclick = async () => { await leaveVoiceRoom(); setVoiceStatus("You left the room."); };
+  if (vEls.vrEndBtn) vEls.vrEndBtn.onclick = async () => { await leaveVoiceRoom(); setVoiceStatus("Room ended."); };
+
+  // --- Report / block inside voice room (existing collections/paths) ---
+  async function reportVoiceUser(targetUid) {
+    if (!targetUid || !user || targetUid === user.uid) return;
+    await db.collection("reports").add({
+      reporterUid: user.uid, reportedUid: targetUid, roomId: voiceRoomId,
+      reason: els.reportReason ? els.reportReason.value : "other",
+      context: "voice-room", status: "open",
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    setRoomStatus("Report sent to moderators.");
+  }
+  async function blockVoiceUser(targetUid) {
+    if (!targetUid || !user || targetUid === user.uid) return;
+    await db.collection("blocks").doc(user.uid).collection("blocked").doc(targetUid)
+      .set({ blockedUid: targetUid, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+    await leaveVoiceRoom();
+    setVoiceStatus("User blocked. You left the room.");
+  }
+  if (vEls.vrReportHostBtn) vEls.vrReportHostBtn.onclick = () =>
+    reportVoiceUser(voiceRoomData && voiceRoomData.hostUid).catch(e => setRoomStatus("Report error: " + e.message));
+  if (vEls.vrBlockHostBtn) vEls.vrBlockHostBtn.onclick = () =>
+    blockVoiceUser(voiceRoomData && voiceRoomData.hostUid).catch(e => setRoomStatus("Block error: " + e.message));
+
+  // --- Follow host (free) ---
+  async function refreshFollowState() {
+    voiceFollowingHost = false;
+    if (!user || !voiceRoomData || isVoiceHost(voiceRoomData)) { renderFollowBtn(); return; }
+    const snap = await db.collection("follows").doc(user.uid).collection("following")
+      .doc(voiceRoomData.hostUid).get();
+    voiceFollowingHost = snap.exists;
+    renderFollowBtn();
+  }
+  function renderFollowBtn() {
+    const host = isVoiceHost(voiceRoomData);
+    vEls.vrFollowBtn.disabled = host;
+    vEls.vrFollowBtn.textContent = host ? "Your room" : (voiceFollowingHost ? "Following ✓" : "Follow host");
+    show(vEls.vrReportHostBtn, !host);
+    show(vEls.vrBlockHostBtn, !host);
+  }
+  if (vEls.vrFollowBtn) vEls.vrFollowBtn.onclick = async () => {
+    if (!user || !voiceRoomData || isVoiceHost(voiceRoomData)) return;
+    const ref = db.collection("follows").doc(user.uid).collection("following").doc(voiceRoomData.hostUid);
+    try {
+      if (voiceFollowingHost) { await ref.delete(); voiceFollowingHost = false; }
+      else {
+        await ref.set({
+          hostUid: voiceRoomData.hostUid, hostName: voiceRoomData.hostName || "Host",
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        voiceFollowingHost = true;
+      }
+      renderFollowBtn();
+    } catch (e) { setRoomStatus("Follow error: " + e.message); }
+  };
+
+  // --- Room screen render (textContent only: user text is never innerHTML) ---
+  function seatCard(uid, name, tag, seatIndex) {
+    const card = document.createElement("div");
+    card.className = "voice-seat" + (tag === "Host" ? " host-seat" : "");
+    if (uid) card.setAttribute("data-uid", uid);
+    const avatar = document.createElement("div"); avatar.className = "voice-seat-avatar";
+    avatar.textContent = (name || "?").trim().charAt(0).toUpperCase() || "?";
+    const nameEl = document.createElement("div"); nameEl.className = "voice-seat-name";
+    nameEl.textContent = name || "Empty seat";
+    card.appendChild(avatar); card.appendChild(nameEl);
+    if (tag) {
+      const tagEl = document.createElement("span"); tagEl.className = "voice-seat-tag"; tagEl.textContent = tag;
+      card.appendChild(tagEl);
+    }
+    if (uid && user && uid !== user.uid) {
+      const actions = document.createElement("div"); actions.className = "voice-seat-actions";
+      const data = voiceRoomData || {};
+      const seat = seatIndex >= 0 && Array.isArray(data.seats) ? data.seats[seatIndex] : null;
+      if (isVoiceHost(data) && seatIndex >= 0 && seat) {
+        const muteBtn = document.createElement("button"); muteBtn.type = "button";
+        muteBtn.textContent = seat.muted ? "Unmute" : "Mute";
+        muteBtn.onclick = () => hostSeatAction(seatIndex, seat.muted ? "unmute" : "mute");
+        const removeBtn = document.createElement("button"); removeBtn.type = "button";
+        removeBtn.className = "danger"; removeBtn.textContent = "Remove";
+        removeBtn.onclick = () => hostSeatAction(seatIndex, "remove");
+        actions.appendChild(muteBtn); actions.appendChild(removeBtn);
+      }
+      const reportBtn = document.createElement("button"); reportBtn.type = "button"; reportBtn.textContent = "Report";
+      reportBtn.onclick = () => reportVoiceUser(uid).catch(e => setRoomStatus("Report error: " + e.message));
+      const blockBtn = document.createElement("button"); blockBtn.type = "button";
+      blockBtn.className = "danger"; blockBtn.textContent = "Block";
+      blockBtn.onclick = () => blockVoiceUser(uid).catch(e => setRoomStatus("Block error: " + e.message));
+      actions.appendChild(reportBtn); actions.appendChild(blockBtn);
+      card.appendChild(actions);
+    }
+    return card;
+  }
+  function renderVoiceRoom() {
+    const data = voiceRoomData;
+    if (!data) return;
+    vEls.vrTitle.textContent = data.title || "Voice room";
+    vEls.vrMeta.textContent = (data.topic || "General") + " · " + (data.language || "Urdu") +
+      " · Host: " + (data.hostName || "Host");
+    vEls.vrListeners.textContent = String(Math.max(0, Number(data.listeners) || 0));
+    const seats = Array.isArray(data.seats) ? data.seats : [];
+    vEls.vrSeats.textContent = "";
+    vEls.vrSeats.appendChild(seatCard(data.hostUid, data.hostName || "Host", "Host", -1));
+    for (let i = 0; i < 8; i++) {
+      const seat = seats[i];
+      if (seat && seat.uid) {
+        vEls.vrSeats.appendChild(seatCard(seat.uid, seat.name || "Speaker", seat.muted ? "Muted by host" : "Speaker", i));
+      } else {
+        const empty = seatCard(null, "Empty seat", "", i);
+        empty.classList.add("empty-seat");
+        vEls.vrSeats.appendChild(empty);
+      }
+    }
+    const host = isVoiceHost(data), seated = mySeatIndex(data) >= 0;
+    show(vEls.vrTakeSeatBtn, !host && !seated);
+    show(vEls.vrLeaveSeatBtn, seated);
+    show(vEls.vrMicBtn, host || seated);
+    show(vEls.vrEndBtn, host);
+    show(vEls.vrLeaveBtn, !host);
+    renderFollowBtn();
+  }
+
+  // --- Free in-room text chat: latest 50, author name shown, escaped ---
+  function subscribeVoiceChat(roomId) {
+    if (voiceMsgUnsub) voiceMsgUnsub();
+    vEls.vrChatLog.textContent = "";
+    voiceMsgUnsub = db.collection("voiceRooms").doc(roomId).collection("messages")
+      .orderBy("createdAt", "asc").limitToLast(50)
+      .onSnapshot((snap) => {
+        vEls.vrChatLog.textContent = "";
+        snap.forEach((doc) => {
+          const m = doc.data() || {};
+          const div = document.createElement("div");
+          div.className = "msg" + (user && m.authorUid === user.uid ? " me" : "");
+          const author = document.createElement("span"); author.className = "msg-author";
+          author.textContent = m.authorName || "User";
+          const body = document.createElement("span"); body.textContent = m.text || "";
+          div.appendChild(author); div.appendChild(body);
+          vEls.vrChatLog.appendChild(div);
+        });
+        vEls.vrChatLog.scrollTop = vEls.vrChatLog.scrollHeight;
+      }, (e) => setRoomStatus("Chat error: " + e.message));
+  }
+  async function sendVoiceChat() {
+    const text = vEls.vrChatInput.value.trim().slice(0, 500);
+    if (!text || !voiceRoomId || !user) return;
+    vEls.vrChatInput.value = "";
+    try {
+      await db.collection("voiceRooms").doc(voiceRoomId).collection("messages").add({
+        authorUid: user.uid, authorName: myDisplayName(), text,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    } catch (e) { setRoomStatus("Chat send error: " + e.message); }
+  }
+  if (vEls.vrChatSendBtn) vEls.vrChatSendBtn.onclick = () => sendVoiceChat();
+  if (vEls.vrChatInput) vEls.vrChatInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); sendVoiceChat(); }
   });
 })();
 
