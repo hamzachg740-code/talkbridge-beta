@@ -277,3 +277,45 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
   .voice-head-actions .btn{flex:1 1 30%;padding:10px 4px;font-size:13px}
   .voice-controls .btn{flex:1 1 45%}
 }
+
+/* v88: Phase 2 profiles + Moments. Same palette; white text on dark;
+   4 tabs scroll sideways on small screens, page itself never scrolls sideways. */
+.tb-tabs{overflow-x:auto;scrollbar-width:none}
+.tb-tabs::-webkit-scrollbar{display:none}
+.tb-tab{flex:1 0 auto;white-space:nowrap}
+.voice-section textarea{width:100%;margin-top:7px;padding:12px 14px;border-radius:12px;border:1px solid #d1d5db;background:#fff;color:#111827;font-size:16px;font-family:inherit;resize:vertical}
+#momentPostBtn,#pfSaveBtn{width:100%;padding:15px;font-size:17px;margin-top:6px}
+.moments-feed{display:grid;gap:12px;margin-top:14px}
+.moment-card{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(0,0,0,.07);color:#222}
+.moment-head{display:flex;align-items:center;gap:10px}
+.moment-avatar{width:42px;height:42px;border-radius:50%;background:#f05a28;color:#fff!important;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900;flex:none;overflow:hidden}
+.moment-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.moment-author{border:0;background:none;padding:0;font-size:16px;font-weight:800;color:#222;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.moment-time{color:#777;font-size:13px}
+.moment-text{line-height:1.55;margin:10px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.moment-img{width:100%;max-height:420px;object-fit:cover;border-radius:12px;display:block;margin:8px 0}
+.moment-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.moment-actions .btn{flex:1 1 28%;padding:11px 6px;font-size:14px}
+.moment-actions .btn.liked{background:#f05a28;color:#fff!important;border-color:#f05a28}
+.moment-comments{margin-top:12px;border-top:1px solid #e5e7eb;padding-top:10px;display:grid;gap:8px}
+.moment-comment{background:#f8fafc;border-radius:12px;padding:9px 12px;line-height:1.45;overflow-wrap:anywhere}
+.moment-comment .msg-author{font-weight:900;color:#0a7a55;display:block;margin-bottom:2px}
+.moment-comment-del{border:0;background:none;color:#991b1b;font-weight:700;cursor:pointer;padding:2px 0;font-size:13px}
+.moment-comment-row{display:flex;gap:8px}
+.moment-comment-row input{flex:1;margin-top:0;min-width:0}
+.moment-comment-row .btn{flex:none;padding:12px 18px}
+.profile-card{text-align:center;margin-top:8px}
+.profile-avatar{width:92px;height:92px;border-radius:50%;background:#f05a28;color:#fff!important;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:900;margin:4px auto 10px;overflow:hidden}
+.profile-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.profile-card h3{font-size:26px;margin:4px 0;overflow-wrap:anywhere}
+.profile-verified{display:inline-block;background:#111827;color:#fff!important;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:800;margin:2px 0}
+.profile-bio{line-height:1.55;color:#374151;overflow-wrap:anywhere;white-space:pre-wrap}
+.profile-counts{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin:14px 0;color:#555}
+.profile-counts strong{color:#222;font-size:18px}
+#profileFollowBtn{width:100%;padding:14px;font-size:16px}
+#profileBackBtn{margin-top:8px}
+@media(max-width:760px){
+  .tb-tab{font-size:14px;padding:11px 12px}
+  .moment-actions .btn{font-size:13px}
+  .profile-counts{gap:12px;font-size:14px}
+}
