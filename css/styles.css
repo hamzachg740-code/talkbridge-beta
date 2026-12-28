@@ -319,3 +319,55 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
   .moment-actions .btn{font-size:13px}
   .profile-counts{gap:12px;font-size:14px}
 }
+
+/* v89: Phase 3A free-coin gifts. Free test coins only, no buy flow.
+   Same palette; white text on dark pills; animation never blocks buttons. */
+.wallet-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;max-width:1170px;margin:0 auto 8px;padding:0 10px}
+.wallet-pill{background:#111827;color:#fff!important;border-radius:999px;padding:7px 13px;font-size:14px;font-weight:800}
+.wallet-pill.diamonds{background:#0e7490}
+.wallet-note{color:#555;font-size:13px;font-weight:700}
+.wallet-card{margin-top:14px;text-align:center}
+.wallet-free-note{color:#555;line-height:1.5}
+.wallet-balances{display:flex;justify-content:center;gap:22px;flex-wrap:wrap;margin:12px 0;color:#555}
+.wallet-balances strong{color:#222;font-size:24px}
+#walletCheckinBtn{width:100%;padding:14px;font-size:16px}
+.coin-packs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 4px}
+.coin-pack{padding:12px 4px;font-size:14px;line-height:1.35}
+.coin-pack small{color:#777;font-weight:700}
+.wallet-history{display:grid;gap:8px;text-align:left;margin-top:10px}
+.wallet-history-row{display:flex;justify-content:space-between;gap:12px;background:#f8fafc;border-radius:12px;padding:9px 12px;color:#374151;line-height:1.45;overflow-wrap:anywhere}
+.wallet-plus{color:#0a7a55;white-space:nowrap}
+.wallet-minus{color:#991b1b;white-space:nowrap}
+.gift-open-btn{background:#f05a28!important;color:#fff!important;border-color:#f05a28!important}
+.gift-panel{margin:14px 0;text-align:left}
+.gift-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.gift-choice{display:flex;flex-direction:column;align-items:center;gap:3px;background:#fff;border:2px solid #e5e7eb;border-radius:14px;padding:12px 4px;font-size:14px;font-weight:800;color:#222;cursor:pointer}
+.gift-choice small{color:#777;font-weight:700}
+.gift-choice.selected{border-color:#f05a28;background:#fff7ed;box-shadow:0 0 0 2px rgba(240,90,40,.25)}
+.gift-choice-emoji{font-size:30px;line-height:1.15}
+.gift-confirm{font-weight:800;color:#222;line-height:1.5;min-height:22px}
+.gift-panel-actions{display:flex;gap:8px}
+.gift-panel-actions .btn{flex:1;padding:14px 8px;font-size:16px}
+.gift-animation{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center;padding:20px}
+.gift-animation-emoji{font-size:96px;line-height:1.1;filter:drop-shadow(0 10px 24px rgba(0,0,0,.35))}
+.gift-animation-text{background:rgba(0,0,0,.68);color:#fff!important;border-radius:999px;padding:9px 18px;font-size:17px;font-weight:800;max-width:92vw;overflow-wrap:anywhere}
+.gift-animation.play .gift-animation-emoji{animation:giftFloat 2.4s ease both}
+.gift-animation.play .gift-animation-text{animation:giftFloat 2.4s ease both}
+@keyframes giftFloat{0%{transform:translateY(46px) scale(.6);opacity:0}22%{transform:translateY(0) scale(1.12);opacity:1}38%{transform:translateY(-8px) scale(1)}78%{opacity:1}100%{transform:translateY(-58px) scale(1.04);opacity:0}}
+.gift-feed{display:grid;gap:6px;margin-bottom:10px}
+.gift-feed-line{background:#111827;color:#fff!important;border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;line-height:1.4;overflow-wrap:anywhere}
+.gift-board{display:grid;gap:8px}
+.gift-board-card{margin:14px 0}
+.gift-board-row{display:flex;justify-content:space-between;gap:12px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:11px 14px;color:#222;overflow-wrap:anywhere}
+.gift-board-card .gift-board-row{background:#f8fafc}
+@media(max-width:760px){
+  .wallet-bar{padding:0 8px}
+  .wallet-pill{font-size:13px;padding:6px 10px}
+  .wallet-note{font-size:12px}
+  .coin-packs{grid-template-columns:repeat(2,1fr)}
+  .gift-grid{grid-template-columns:repeat(3,1fr);gap:6px}
+  .gift-choice{padding:10px 2px;font-size:13px}
+  .gift-choice-emoji{font-size:26px}
+  .gift-animation-emoji{font-size:76px}
+  .gift-animation-text{font-size:15px}
+}
