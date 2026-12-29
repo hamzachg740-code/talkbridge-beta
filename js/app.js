@@ -285,7 +285,7 @@
     voiceBeforeUnload();
   });
 
-  // ===== v87 Phase 1: Voice Rooms (SUGO-style model, Guppa original) =====
+  // ===== v87 Phase 1: Voice Rooms (party-room model, Guppa original) =====
   // Separate LiveKit Room instance from the 1-to-1 video room. Joining a voice
   // room stops video search/call first; pressing video Start leaves voice first.
   // Seat/mute enforcement is client-side beta-grade (see DEPLOY.md): a modified
@@ -1835,4 +1835,57 @@ window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.
       } else if (payment === "cancelled") setWalletStatus("Sandbox checkout cancelled. No charge (test mode).");
     } catch (e) { if (payment) setWalletStatus("Sandbox balance check: " + e.message); }
   }, 2000);
+
+  // --- v94 mobile bottom nav + party room wiring (UI only) ---
+  (function () {
+    var nav = document.getElementById("guppaBottomNav");
+    if (!nav) return;
+    var tabFor = { video: "tabVideoBtn", voice: "tabVoiceBtn", moments: "tabMomentsBtn", profile: "tabProfileBtn" };
+    function setActive(name) {
+      nav.querySelectorAll(".gbn-btn").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-nav") === name);
+      });
+    }
+    nav.querySelectorAll(".gbn-btn").forEach(function (btn) {
+      btn.onclick = function () {
+        var name = btn.getAttribute("data-nav");
+        if (name === "wallet") {
+          var p = document.getElementById("tabProfileBtn"); if (p) p.click();
+          setActive("wallet");
+          setTimeout(function () {
+            var w = document.getElementById("walletCard");
+            if (w) w.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 350);
+          return;
+        }
+        var t = document.getElementById(tabFor[name]); if (t) t.click();
+        setActive(name);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+    });
+    // Sync active state when top tabs used (desktop) + nav visibility with appCard.
+    Object.keys(tabFor).forEach(function (name) {
+      var t = document.getElementById(tabFor[name]);
+      if (t) t.addEventListener("click", function () { setActive(name); });
+    });
+    var giftQuick = document.getElementById("vrGiftQuickBtn");
+    if (giftQuick) giftQuick.onclick = function () {
+      var g = document.getElementById("vrGiftBtn"); if (g) g.click();
+      setTimeout(function () {
+        var panel = document.getElementById("giftPanel");
+        if (panel && !panel.classList.contains("hidden")) panel.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 150);
+    };
+    setInterval(function () {
+      var app = document.getElementById("appCard");
+      nav.classList.toggle("hidden", !app || app.classList.contains("hidden"));
+      var meta = document.getElementById("vrBannerMeta");
+      var listeners = document.getElementById("vrListeners");
+      var vrMeta = document.getElementById("vrMeta");
+      if (meta && listeners) {
+        meta.textContent = "🟢 " + (listeners.textContent || "0") + " in room" +
+          (vrMeta && vrMeta.textContent ? " • " + vrMeta.textContent : "");
+      }
+    }, 1000);
+  })();
 })();
