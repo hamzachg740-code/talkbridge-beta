@@ -1784,4 +1784,55 @@ window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.
   var iamIcon=iam&&iam.closest(".select-tile")?iam.closest(".select-tile").querySelector(".tile-icon"):null;
   function syncIam(){if(iamIcon&&iam)iamIcon.textContent=iam.value==="Girl"?"👧":iam.value==="Couple"?"👫":"👦";}
   if(iam){iam.addEventListener("change",syncIam);syncIam();}
+
+  // ===== v91 Safepay SANDBOX checkout test (TEST MODE, no real money) =====
+  const PAY_API = "https://talkbridge-pay.hamzachg740.workers.dev";
+  let sandboxLoadedFor = null;
+  async function refreshSandboxCoins() {
+    if (!user) return null;
+    const idToken = await user.getIdToken();
+    const res = await fetch(PAY_API + "/balance", { headers: { Authorization: "Bearer " + idToken } });
+    if (!res.ok) throw new Error("balance " + res.status);
+    const data = await res.json();
+    const el = document.getElementById("sandboxCoins");
+    if (el) el.textContent = String(data.sandboxCoins || 0);
+    return data;
+  }
+  document.querySelectorAll(".sandbox-pack").forEach(btn => {
+    btn.onclick = async () => {
+      if (!user) { setWalletStatus("Sign in first to test sandbox buying."); return; }
+      btn.disabled = true; setWalletStatus("Starting Safepay sandbox checkout (test mode, no real money)…");
+      try {
+        const idToken = await user.getIdToken();
+        const res = await fetch(PAY_API + "/checkout", { method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + idToken },
+          body: JSON.stringify({ packId: btn.dataset.pack }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.checkoutUrl) throw new Error(data.error || ("checkout " + res.status));
+        window.location.href = data.checkoutUrl;
+      } catch (e) { setWalletStatus("Sandbox checkout error: " + e.message); btn.disabled = false; }
+    };
+  });
+  // Refresh sandbox balance once signed in; poll after returning from checkout.
+  setInterval(async () => {
+    if (!user || sandboxLoadedFor === user.uid) return;
+    sandboxLoadedFor = user.uid;
+    const payment = new URLSearchParams(location.search).get("payment");
+    try {
+      const before = await refreshSandboxCoins();
+      if (payment === "success") {
+        setWalletStatus("Payment received — waiting for confirmation…");
+        for (let i = 0; i < 5; i++) {
+          await new Promise(r => setTimeout(r, 3000));
+          const now = await refreshSandboxCoins();
+          if (now && before && now.sandboxCoins > before.sandboxCoins) break;
+          if (now && now.orders && now.orders[0] && now.orders[0].status === "paid") break;
+        }
+        const final = await refreshSandboxCoins();
+        setWalletStatus(final && final.orders && final.orders[0] && final.orders[0].status === "paid"
+          ? "Payment received — sandbox coins credited (test only)."
+          : "Waiting for confirmation — reopen wallet in a minute.");
+      } else if (payment === "cancelled") setWalletStatus("Sandbox checkout cancelled. No charge (test mode).");
+    } catch (e) { if (payment) setWalletStatus("Sandbox balance check: " + e.message); }
+  }, 2000);
 })();
