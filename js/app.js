@@ -1854,37 +1854,120 @@ window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.
     } catch (e) { if (payment) setWalletStatus("Sandbox balance check: " + e.message); }
   }, 2000);
 
-  // --- v94 mobile bottom nav + party room wiring (UI only) ---
+  // --- v96 mobile app shell wiring (UI only; no auth/matching/wallet logic) ---
   (function () {
     var nav = document.getElementById("guppaBottomNav");
     if (!nav) return;
     var tabFor = { video: "tabVideoBtn", voice: "tabVoiceBtn", moments: "tabMomentsBtn", profile: "tabProfileBtn" };
+    var SECTION_IDS = ["pricing", "terms", "refund", "privacy-policy", "contact", "rules", "safety"];
+    function isMobile() { return window.matchMedia("(max-width:760px)").matches; }
     function setActive(name) {
       nav.querySelectorAll(".gbn-btn").forEach(function (b) {
         b.classList.toggle("active", b.getAttribute("data-nav") === name);
       });
     }
+    function closeMobileSections() {
+      SECTION_IDS.forEach(function (id) {
+        var s = document.getElementById(id);
+        if (s) s.classList.remove("mobile-open");
+      });
+    }
+    function hideMessage() {
+      var m = document.getElementById("messageSection");
+      if (m) m.classList.add("hidden");
+    }
+    function showMessage() {
+      closeMobileSections();
+      // Hide every other panel the way showTab does, without touching its state.
+      var app = document.getElementById("appCard");
+      if (app) app.querySelectorAll(".stage,.startnotice,.tiles4,.small-controls,.side").forEach(function (el) { el.classList.add("hidden"); });
+      ["voiceSection", "momentsSection", "profileSection", "homeTop"].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.classList.add("hidden");
+      });
+      Object.keys(tabFor).forEach(function (name) {
+        var t = document.getElementById(tabFor[name]);
+        if (t) { t.classList.remove("active"); t.setAttribute("aria-selected", "false"); }
+      });
+      var m = document.getElementById("messageSection");
+      if (m) m.classList.remove("hidden");
+      setActive("message");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    function goTab(name) {
+      hideMessage();
+      closeMobileSections();
+      var t = document.getElementById(tabFor[name]);
+      if (t) t.click();
+      var homeTop = document.getElementById("homeTop");
+      if (homeTop) homeTop.classList.toggle("hidden", name !== "video");
+      setActive(name);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
     nav.querySelectorAll(".gbn-btn").forEach(function (btn) {
       btn.onclick = function () {
         var name = btn.getAttribute("data-nav");
-        if (name === "wallet") {
-          var p = document.getElementById("tabProfileBtn"); if (p) p.click();
-          setActive("wallet");
+        if (name === "message") { showMessage(); return; }
+        goTab(name);
+      };
+    });
+    // Sync active state when top tabs used (desktop); any real tab hides Message + open section.
+    Object.keys(tabFor).forEach(function (name) {
+      var t = document.getElementById(tabFor[name]);
+      if (t) t.addEventListener("click", function () { hideMessage(); closeMobileSections(); setActive(name); });
+    });
+    // Home top: Recommend stays Home, Following opens Moments, chips open Chatroom.
+    var rec = document.getElementById("homeRecommendBtn");
+    var fol = document.getElementById("homeFollowingBtn");
+    if (rec) rec.onclick = function () { rec.classList.add("active"); if (fol) fol.classList.remove("active"); goTab("video"); };
+    if (fol) fol.onclick = function () { fol.classList.add("active"); if (rec) rec.classList.remove("active"); goTab("moments"); };
+    document.querySelectorAll(".hot-chip").forEach(function (chip) {
+      chip.onclick = function () { goTab("voice"); };
+    });
+    // Message notice rows: real destinations only.
+    document.querySelectorAll("[data-msg-action]").forEach(function (row) {
+      row.onclick = function () {
+        var action = row.getAttribute("data-msg-action");
+        if (action === "chatroom") { goTab("voice"); return; }
+        if (action === "wallet") {
+          goTab("profile");
           setTimeout(function () {
             var w = document.getElementById("walletCard");
             if (w) w.scrollIntoView({ behavior: "smooth", block: "start" });
           }, 350);
-          return;
         }
-        var t = document.getElementById(tabFor[name]); if (t) t.click();
-        setActive(name);
-        window.scrollTo({ top: 0, behavior: "smooth" });
       };
     });
-    // Sync active state when top tabs used (desktop) + nav visibility with appCard.
-    Object.keys(tabFor).forEach(function (name) {
-      var t = document.getElementById(tabFor[name]);
-      if (t) t.addEventListener("click", function () { setActive(name); });
+    // Website sections: on mobile they open one at a time (Me menu / rules links),
+    // with a Back button; desktop keeps normal anchor behaviour.
+    SECTION_IDS.forEach(function (id) {
+      var s = document.getElementById(id);
+      if (!s || s.querySelector(".mobile-sec-close")) return;
+      var back = document.createElement("button");
+      back.type = "button";
+      back.className = "mobile-sec-close";
+      back.textContent = "← Back";
+      back.onclick = function () {
+        closeMobileSections();
+        var app = document.getElementById("appCard");
+        if (app && !app.classList.contains("hidden")) { goTab("profile"); }
+        else window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+      s.insertBefore(back, s.firstChild);
+    });
+    document.querySelectorAll('a[href^="#"]').forEach(function (a) {
+      var id = (a.getAttribute("href") || "").slice(1);
+      if (SECTION_IDS.indexOf(id) === -1) return;
+      a.addEventListener("click", function (e) {
+        if (!isMobile()) return;
+        e.preventDefault();
+        closeMobileSections();
+        var s = document.getElementById(id);
+        if (s) {
+          s.classList.add("mobile-open");
+          setTimeout(function () { s.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30);
+        }
+      });
     });
     var giftQuick = document.getElementById("vrGiftQuickBtn");
     if (giftQuick) giftQuick.onclick = function () {
@@ -1897,6 +1980,10 @@ window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.
     setInterval(function () {
       var app = document.getElementById("appCard");
       nav.classList.toggle("hidden", !app || app.classList.contains("hidden"));
+      // Home top shows only on the Home (video) tab.
+      var stage = app ? app.querySelector(".stage") : null;
+      var homeTop = document.getElementById("homeTop");
+      if (homeTop) homeTop.classList.toggle("hidden", !stage || stage.classList.contains("hidden"));
       var meta = document.getElementById("vrBannerMeta");
       var listeners = document.getElementById("vrListeners");
       var vrMeta = document.getElementById("vrMeta");
