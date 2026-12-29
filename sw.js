@@ -4,7 +4,7 @@
    and payment endpoints — is never intercepted or cached. */
 "use strict";
 
-var CACHE_NAME = "guppa-v112";
+var CACHE_NAME = "guppa-v113";
 var SHELL = [
   "./",
   "./index.html",
