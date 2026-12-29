@@ -5,16 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guppa Beta — Urdu/Hindi + English Practice Video Chat</title>
 <meta name="description" content="Closed 18+ beta for random one-to-one video chat focused on Urdu/Hindi conversation and English practice.">
-<link rel="stylesheet" href="css/styles.css?v=96">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%23f97316%27%2F%3E%3Cstop%20offset%3D%27.5%27%20stop-color%3D%27%23ec4899%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%2306b6d4%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2715%27%20fill%3D%27url%28%23g%29%27%2F%3E%3Crect%20x%3D%2726%27%20y%3D%278%27%20width%3D%2712%27%20height%3D%2722%27%20rx%3D%276%27%20fill%3D%27%23fff%27%2F%3E%3Cpath%20d%3D%27M19%2025a13%2013%200%200%200%2026%200M32%2038v6M24%2045h16%27%20fill%3D%27none%27%20stroke%3D%27%23fff%27%20stroke-width%3D%274.2%27%20stroke-linecap%3D%27round%27%2F%3E%3Ctext%20x%3D%2732%27%20y%3D%2760%27%20text-anchor%3D%27middle%27%20font-family%3D%27Arial%27%20font-size%3D%2713%27%20font-weight%3D%27900%27%20fill%3D%27%23fff%27%3EGuppa%3C%2Ftext%3E%3C%2Fsvg%3E">
+<link rel="stylesheet" href="css/styles.css?v=98">
 </head>
-<body><div id="splash"><div class="guppa-logo guppa-logo-big"><span class="guppa-mic">🎙️</span><span class="guppa-word">Guppa</span><span class="guppa-tag">Voice Rooms • Video Chat</span></div></div>
+<body>
+<svg class="svg-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><defs>
+<linearGradient id="gCoin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff7cc"/><stop offset=".45" stop-color="#facc15"/><stop offset="1" stop-color="#d97706"/></linearGradient>
+<linearGradient id="gDia" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cffafe"/><stop offset=".5" stop-color="#22d3ee"/><stop offset="1" stop-color="#0369a1"/></linearGradient>
+<linearGradient id="gGift" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f472b6"/><stop offset="1" stop-color="#db2777"/></linearGradient>
+<linearGradient id="gFlame" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#ea580c"/></linearGradient>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v3.2M8.6 20.6h6.8" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.2 12 4l8 7.2M6.2 9.4V20h11.6V9.4M9.8 20v-5.4h4.4V20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M11 3.5 12.6 9 18 10.6 12.6 12.2 11 17.7 9.4 12.2 4 10.6 9.4 9Z" fill="currentColor"/><path d="M18.6 15.2l.8 2.5 2.5.8-2.5.8-.8 2.5-.8-2.5-2.5-.8 2.5-.8Z" fill="currentColor"/></symbol>
+<symbol id="i-msg" viewBox="0 0 24 24"><path d="M4.5 5.5h15v10.6h-9.4L5.6 20v-3.9H4.5Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><circle cx="8.6" cy="10.8" r="1.25" fill="currentColor"/><circle cx="12.2" cy="10.8" r="1.25" fill="currentColor"/><circle cx="15.8" cy="10.8" r="1.25" fill="currentColor"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.9" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M4.8 20.2c1.4-3.4 4-5 7.2-5s5.8 1.6 7.2 5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+<symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="url(#gCoin)" stroke="#b45309" stroke-width="1.6"/><circle cx="12" cy="12" r="7.6" fill="none" stroke="rgba(255,255,255,.65)" stroke-width="1.2"/><text x="12" y="16.4" text-anchor="middle" font-family="Arial,sans-serif" font-size="11.5" font-weight="900" fill="#713f12">G</text></symbol>
+<symbol id="i-diamond" viewBox="0 0 24 24"><path d="M7 4h10l3.4 5.2L12 20 3.6 9.2Z" fill="url(#gDia)" stroke="#0369a1" stroke-width="1.3" stroke-linejoin="round"/><path d="M3.6 9.2h16.8M12 20 8.4 9.2 12 4l3.6 5.2Z" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.1" stroke-linejoin="round"/></symbol>
+<symbol id="i-gift" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="1.6" fill="url(#gGift)"/><rect x="3" y="6.4" width="18" height="4" rx="1.4" fill="#be185d"/><path d="M12 6.4V20" stroke="#fde68a" stroke-width="2.4"/><path d="M12 6.2c-4.8.2-5.4-4-2.6-4C11.6 2.2 12 6.2 12 6.2Zm0 0c4.8.2 5.4-4 2.6-4C12.4 2.2 12 6.2 12 6.2Z" fill="none" stroke="#db2777" stroke-width="1.9"/></symbol>
+<symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3.5h7L18.5 8v12.5h-11.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M13.8 3.8V8.2h4.4M9.6 12.4h5M9.6 16h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-refund" viewBox="0 0 24 24"><path d="M5.2 9.2A7.4 7.4 0 1 1 4.6 14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M4.4 4.6v4.9h4.9" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2 19 5.8v6c0 4.6-3 7.6-7 9-4-1.4-7-4.4-7-9v-6Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><path d="m9.2 11.8 2 2 3.8-4.1" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2.1"/><circle cx="12" cy="15.2" r="1.7" fill="currentColor"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="m4.6 7.2 7.4 5.6 7.4-5.6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-rules" viewBox="0 0 24 24"><path d="M8.5 6.2h11M8.5 12h11M8.5 17.8h11" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="4.8" cy="6.2" r="1.5" fill="currentColor"/><circle cx="4.8" cy="12" r="1.5" fill="currentColor"/><circle cx="4.8" cy="17.8" r="1.5" fill="currentColor"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24"><path d="M12.6 2.8c.4 4.4-4.9 6.2-4.9 10.4a5 5 0 0 0 10 0c0-2-1-3.6-2.2-5-.3 1.2-1 2.1-2 2.6.5-3-.1-6-1-8Z" fill="url(#gFlame)"/><path d="M12 21.4a3.1 3.1 0 0 1-3.1-3.2c0-2 1.8-2.9 3.1-4.8 1.3 1.9 3.1 2.8 3.1 4.8A3.1 3.1 0 0 1 12 21.4Z" fill="#fde68a"/></symbol>
+<symbol id="i-crown" viewBox="0 0 24 24"><path d="M3.5 17.5 5 7.8l4.6 3.8L12 5.4l2.4 6.2L19 7.8l1.5 9.7Z" fill="#fbbf24" stroke="#b45309" stroke-width="1.3" stroke-linejoin="round"/><rect x="4.6" y="18.6" width="14.8" height="2.2" rx="1.1" fill="#f59e0b"/></symbol>
+</defs></svg>
+<div id="splash"><div class="guppa-logo guppa-logo-big"><span class="guppa-mic"><svg class="ico logo-mic-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg></span><span class="guppa-word">Guppa</span><span class="guppa-tag">Voice Rooms • Video Chat</span></div></div>
 <span id="authStatus" class="hidden"></span>
 
 <main id="start">
   <section id="setupBanner" class="banner hidden"></section>
 
-  <section id="authCard" class="card auth-split hidden"><div class="auth-video"><img src="img2.jpg?v=96" style="width:100%;height:100%;object-fit:cover"><span class="online-dot"></span></div><div class="auth-form">
-    <h2>Become a Guppa member!</h2><div class="guppa-logo guppa-logo-small"><span class="guppa-mic">🎙️</span><span class="guppa-word">Guppa</span></div>
+  <section id="authCard" class="card auth-split hidden"><div class="auth-video"><img src="img2.jpg?v=98" style="width:100%;height:100%;object-fit:cover"><span class="online-dot"></span></div><div class="auth-form">
+    <h2>Become a Guppa member!</h2><div class="guppa-logo guppa-logo-small"><span class="guppa-mic"><svg class="ico logo-mic-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg></span><span class="guppa-word">Guppa</span></div>
     <div class="row"><button id="fbBtn" class="btn">f&nbsp; Continue with FB</button><button id="googleBtn" class="btn">G&nbsp; Continue with Google</button></div><p class="ageagree">I confirm that I am at least 18 years old. I accept <a href="#rules">User Agreement</a>.</p>
     
   </div></section>
@@ -27,8 +51,9 @@
       <button id="tabProfileBtn" class="tb-tab" type="button" role="tab" aria-selected="false">Profile</button>
     </div>
     <div id="walletBar" class="wallet-bar" aria-label="Wallet balance">
-      <span id="walletPillCoins" class="wallet-pill">🪙 0 free coins</span>
-      <span id="walletPillDiamonds" class="wallet-pill diamonds">💎 0 test Diamonds</span>
+      <span class="topbar-logo"><span class="topbar-logo-badge"><svg class="ico topbar-mic-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg></span>Guppa</span>
+      <span id="walletPillCoins" class="wallet-pill"><svg class="ico coin-ico" aria-hidden="true" focusable="false"><use href="#i-coin"></use></svg> 0 free coins</span>
+      <span id="walletPillDiamonds" class="wallet-pill diamonds"><svg class="ico diamond-ico" aria-hidden="true" focusable="false"><use href="#i-diamond"></use></svg> 0 test Diamonds</span>
       <span class="wallet-note">Free test coins + Safepay SANDBOX test buying (TEST MODE, no real money).</span>
     </div>
 
@@ -39,11 +64,11 @@
         <button id="homeFollowingBtn" class="home-feed-tab" type="button">Following</button>
       </div>
       <div class="home-banner">
-        <div class="home-banner-title">🎙️ Have Fun Chat in Guppa</div>
+        <div class="home-banner-title"><svg class="ico banner-mic-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg> Have Fun Chat in Guppa</div>
         <div class="home-banner-sub">Live voice rooms, video chat and moments with real people.</div>
       </div>
       <div class="hot-topics" aria-label="Hot Topics">
-        <span class="hot-topics-label">🔥 Hot Topics</span>
+        <span class="hot-topics-label"><svg class="ico flame-ico" aria-hidden="true" focusable="false"><use href="#i-flame"></use></svg> Hot Topics</span>
         <button class="hot-chip" type="button" data-topic="Urdu Gupshup">#UrduGupshup</button>
         <button class="hot-chip" type="button" data-topic="English Practice">#EnglishPractice</button>
         <button class="hot-chip" type="button" data-topic="Singing">#Singing</button>
@@ -58,7 +83,7 @@
         <p id="voiceStatus" class="voice-status" role="status"></p>
 
         <div class="voice-create card create-room-card">
-          <h3>🎙️ Create a room</h3>
+          <h3><svg class="ico head-ico" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg> Create a room</h3>
           <label>Room title
             <input id="voiceTitle" type="text" maxlength="80" placeholder="e.g. Evening Urdu Gupshup">
           </label>
@@ -91,13 +116,13 @@
       </div>
 
       <div id="voiceRoomScreen" class="hidden">
-        <div class="vr-banner">🎙️ Guppa Party <span id="vrBannerMeta" class="vr-banner-meta"></span></div>
+        <div class="vr-banner"><svg class="ico banner-mic-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg> Guppa Party <span id="vrBannerMeta" class="vr-banner-meta"></span></div>
         <div class="voice-room-head">
           <h3 id="vrTitle">Voice room</h3>
           <p id="vrMeta" class="voice-sub"></p>
           <p class="voice-listeners"><span class="voice-live-dot"></span><span id="vrListeners">0</span> in room</p>
           <div class="voice-head-actions">
-            <button id="vrGiftBtn" class="btn gift-open-btn" type="button">🎁 Send gift</button>
+            <button id="vrGiftBtn" class="btn gift-open-btn" type="button"><svg class="ico gift-ico" aria-hidden="true" focusable="false"><use href="#i-gift"></use></svg> Send gift</button>
             <button id="vrFollowBtn" class="btn" type="button">Follow host</button>
             <button id="vrHostProfileBtn" class="btn" type="button">Host profile</button>
             <button id="vrReportHostBtn" class="btn danger" type="button">Report host</button>
@@ -113,7 +138,7 @@
         </div>
 
         <div id="giftPanel" class="gift-panel card hidden" aria-label="Send a gift">
-          <h3>🎁 Send a gift</h3>
+          <h3><svg class="ico gift-ico" aria-hidden="true" focusable="false"><use href="#i-gift"></use></svg> Send a gift</h3>
           <p class="voice-sub">Free test coins + Safepay SANDBOX test buying (TEST MODE, no real money). Receiver gets test Diamonds (no cash value yet).</p>
           <label>Send to
             <select id="giftReceiver"></select>
@@ -146,7 +171,7 @@
           <div id="vrChatLog" class="chat-log voice-chat-log"></div>
           <div class="voice-chat-row">
             <input id="vrChatInput" type="text" maxlength="500" placeholder="Say Hi..." autocomplete="off">
-            <button id="vrGiftQuickBtn" class="btn vr-gift-quick" type="button" aria-label="Send a gift">🎁</button>
+            <button id="vrGiftQuickBtn" class="btn vr-gift-quick" type="button" aria-label="Send a gift"><svg class="ico gift-quick-ico" aria-hidden="true" focusable="false"><use href="#i-gift"></use></svg></button>
             <button id="vrChatSendBtn" class="btn primary" type="button">Send</button>
           </div>
         </div>
@@ -178,17 +203,17 @@
       <p class="voice-sub">Guppa notices. Direct messages are coming soon — chat free inside rooms now.</p>
       <div class="message-list">
         <button class="message-row" type="button" data-msg-action="chatroom">
-          <span class="message-avatar">🎙️</span>
+          <span class="message-avatar msg-ava-mic"><svg class="ico msg-ico" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg></span>
           <span class="message-main"><strong>Daily Urdu Gupshup room</strong><small>Join the live voice room every day at 9 PM PKT.</small></span>
           <span class="message-time">9 PM</span>
         </button>
         <button class="message-row" type="button" data-msg-action="wallet">
-          <span class="message-avatar">🪙</span>
+          <span class="message-avatar coin-avatar"><svg class="ico msg-coin-ico" aria-hidden="true" focusable="false"><use href="#i-coin"></use></svg></span>
           <span class="message-main"><strong>100 free coins welcome</strong><small>Daily check-in +5 free coins is in Me → My wallet.</small></span>
           <span class="message-time">Daily</span>
         </button>
         <div class="message-row message-row-static">
-          <span class="message-avatar">💬</span>
+          <span class="message-avatar msg-ava-chat"><svg class="ico msg-ico" aria-hidden="true" focusable="false"><use href="#i-msg"></use></svg></span>
           <span class="message-main"><strong>Direct messages coming soon</strong><small>For now, chat free inside voice rooms and Moments comments.</small></span>
           <span class="message-time">Soon</span>
         </div>
@@ -274,22 +299,22 @@
       </div>
 
       <nav class="profile-menu card" aria-label="Guppa pages">
-        <a href="#pricing"><span>🪙</span>Pricing<b>›</b></a>
-        <a href="#terms"><span>📄</span>Terms<b>›</b></a>
-        <a href="#refund"><span>↩️</span>Refund<b>›</b></a>
-        <a href="#privacy-policy"><span>🔒</span>Privacy<b>›</b></a>
-        <a href="#contact"><span>✉️</span>Contact<b>›</b></a>
-        <a href="#rules"><span>📜</span>Rules<b>›</b></a>
-        <a href="#safety"><span>🛡️</span>Safety<b>›</b></a>
+        <a href="#pricing"><span class="menu-ico-wrap"><svg class="ico menu-ico" aria-hidden="true" focusable="false"><use href="#i-coin"></use></svg></span>Pricing<b>›</b></a>
+        <a href="#terms"><span class="menu-ico-wrap menu-doc"><svg class="ico menu-ico" aria-hidden="true" focusable="false"><use href="#i-doc"></use></svg></span>Terms<b>›</b></a>
+        <a href="#refund"><span class="menu-ico-wrap menu-refund"><svg class="ico menu-ico" aria-hidden="true" focusable="false"><use href="#i-refund"></use></svg></span>Refund<b>›</b></a>
+        <a href="#privacy-policy"><span class="menu-ico-wrap menu-privacy"><svg class="ico menu-ico" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg></span>Privacy<b>›</b></a>
+        <a href="#contact"><span class="menu-ico-wrap menu-contact"><svg class="ico menu-ico" aria-hidden="true" focusable="false"><use href="#i-mail"></use></svg></span>Contact<b>›</b></a>
+        <a href="#rules"><span class="menu-ico-wrap menu-rules"><svg class="ico menu-ico" aria-hidden="true" focusable="false"><use href="#i-rules"></use></svg></span>Rules<b>›</b></a>
+        <a href="#safety"><span class="menu-ico-wrap menu-safety"><svg class="ico menu-ico" aria-hidden="true" focusable="false"><use href="#i-shield"></use></svg></span>Safety<b>›</b></a>
       </nav>
 
       <h3 class="voice-list-title" id="profileMomentsTitle">My moments</h3>
       <div id="profileMoments" class="moments-feed"></div>
     </section>
 
-    <div class="stage card"><div class="corner-logo">🎙️ Guppa</div>
+    <div class="stage card"><div class="corner-logo"><svg class="ico corner-mic-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg> Guppa</div>
       <div class="video-wrap remote-wrap">
-        <div id="remotePlaceholder" class="placeholder"><div class="guppa-logo guppa-logo-big"><span class="guppa-mic">🎙️</span><span class="guppa-word">Guppa</span><span class="guppa-tag">Voice Rooms • Video Chat</span></div><div class="active-users">🟢 <span id="activeUsers">1</span> <span id="activeUsersLabel">user</span> online</div></div>
+        <div id="remotePlaceholder" class="placeholder"><div class="guppa-logo guppa-logo-big"><span class="guppa-mic"><svg class="ico logo-mic-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg></span><span class="guppa-word">Guppa</span><span class="guppa-tag">Voice Rooms • Video Chat</span></div><div class="active-users">🟢 <span id="activeUsers">1</span> <span id="activeUsersLabel">user</span> online</div></div>
         <div id="remoteVideo"></div>
         <div class="video-label" id="partnerLabel">No partner yet</div>
       </div>
@@ -331,25 +356,25 @@
   </section>
 </main>
 <nav id="guppaBottomNav" class="guppa-bottom-nav hidden" aria-label="Guppa">
-  <button type="button" class="gbn-btn active" data-nav="video"><span>🏠</span>Home</button>
-  <button type="button" class="gbn-btn" data-nav="moments"><span>✨</span>Moments</button>
-  <button type="button" class="gbn-btn gbn-center" data-nav="voice"><span>🎙️</span>Chatroom</button>
-  <button type="button" class="gbn-btn" data-nav="message"><span>💬</span>Message</button>
-  <button type="button" class="gbn-btn" data-nav="profile"><span>👤</span>Me</button>
+  <button type="button" class="gbn-btn active" data-nav="video"><span class="gbn-ico"><svg class="ico nav-svg" aria-hidden="true" focusable="false"><use href="#i-home"></use></svg></span>Home</button>
+  <button type="button" class="gbn-btn" data-nav="moments"><span class="gbn-ico"><svg class="ico nav-svg" aria-hidden="true" focusable="false"><use href="#i-spark"></use></svg></span>Moments</button>
+  <button type="button" class="gbn-btn gbn-center" data-nav="voice"><span class="gbn-ico gbn-center-ico"><svg class="ico nav-center-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg></span>Chatroom</button>
+  <button type="button" class="gbn-btn" data-nav="message"><span class="gbn-ico"><svg class="ico nav-svg" aria-hidden="true" focusable="false"><use href="#i-msg"></use></svg></span>Message</button>
+  <button type="button" class="gbn-btn" data-nav="profile"><span class="gbn-ico"><svg class="ico nav-svg" aria-hidden="true" focusable="false"><use href="#i-user"></use></svg></span>Me</button>
 </nav>
-<nav class="mainnav"><strong>Guppa</strong><a href="#start">Start</a><a href="#about">About Chat</a><a href="#why">Why Guppa</a><a href="#faq">FAQ</a><a href="#rules">Rules</a><a href="#pricing">Pricing</a><a href="#contact">Contact</a></nav><section class="orange"><h2>Talk with new people around the world</h2><p>Random one-to-one video chat. Talk, smile, tap screen for next.</p><div class="orange-grid"><div><h3>Meet instantly</h3><p>Press Start and connect with a real partner. Choose your country and start talking.</p></div><div class="phone"><img src="img3.jpg?v=96" style="width:100%;height:100%;object-fit:cover"></div><div><h3>Simple and fun</h3><ul><li>Country filter</li><li>Tap screen for next</li><li>Report and block</li><li>Mobile friendly</li></ul></div></div><button class="cta" onclick="window.scrollTo({top:0,behavior:'smooth'})">Start Chatting Now!</button></section><section class="carousel"><h2>Meet. Talk. Smile.</h2><div class="slides"><figure><img src="img1.jpg?v=96" alt="Guppa partner smiling on video chat"><figcaption>Meet new people</figcaption></figure><figure><img src="img5.jpg?v=96" alt="Guppa video chat partner"><figcaption>Talk face to face</figcaption></figure><figure><img src="img6.jpg?v=96" alt="Guppa friendly video chat"><figcaption>Tap for next</figcaption></figure></div><div class="dots">● ○ ○</div></section><section id="about" class="aboutband"><h2>About Chat</h2><p>Guppa is random one-to-one video chat. Meet new people from your country or around the world, talk face to face, and move to the next partner anytime.</p><img class="bandimg" src="img4.jpg?v=96" alt="Guppa video chat"><div class="cols3"><div><h3>Easy to start</h3><p>Sign in, allow camera, press Start. No complicated setup.</p></div><div><h3>Private and safe</h3><p>Report and block controls keep you in control of every chat.</p></div><div><h3>Meet worldwide</h3><p>Choose partner country and discover new cultures and languages.</p></div></div><button class="cta" onclick="scrollTo({top:0,behavior:'smooth'})">Start Chatting Now!</button></section>
+<nav class="mainnav"><strong class="mainnav-logo"><span class="topbar-logo-badge"><svg class="ico topbar-mic-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg></span>Guppa</strong><a href="#start">Start</a><a href="#about">About Chat</a><a href="#why">Why Guppa</a><a href="#faq">FAQ</a><a href="#rules">Rules</a><a href="#pricing">Pricing</a><a href="#contact">Contact</a></nav><section class="orange"><h2>Talk with new people around the world</h2><p>Random one-to-one video chat. Talk, smile, tap screen for next.</p><div class="orange-grid"><div><h3>Meet instantly</h3><p>Press Start and connect with a real partner. Choose your country and start talking.</p></div><div class="phone"><img src="img3.jpg?v=98" style="width:100%;height:100%;object-fit:cover"></div><div><h3>Simple and fun</h3><ul><li>Country filter</li><li>Tap screen for next</li><li>Report and block</li><li>Mobile friendly</li></ul></div></div><button class="cta" onclick="window.scrollTo({top:0,behavior:'smooth'})">Start Chatting Now!</button></section><section class="carousel"><h2>Meet. Talk. Smile.</h2><div class="slides"><figure><img src="img1.jpg?v=98" alt="Guppa partner smiling on video chat"><figcaption>Meet new people</figcaption></figure><figure><img src="img5.jpg?v=98" alt="Guppa video chat partner"><figcaption>Talk face to face</figcaption></figure><figure><img src="img6.jpg?v=98" alt="Guppa friendly video chat"><figcaption>Tap for next</figcaption></figure></div><div class="dots">● ○ ○</div></section><section id="about" class="aboutband"><h2>About Chat</h2><p>Guppa is random one-to-one video chat. Meet new people from your country or around the world, talk face to face, and move to the next partner anytime.</p><img class="bandimg" src="img4.jpg?v=98" alt="Guppa video chat"><div class="cols3"><div><h3>Easy to start</h3><p>Sign in, allow camera, press Start. No complicated setup.</p></div><div><h3>Private and safe</h3><p>Report and block controls keep you in control of every chat.</p></div><div><h3>Meet worldwide</h3><p>Choose partner country and discover new cultures and languages.</p></div></div><button class="cta" onclick="scrollTo({top:0,behavior:'smooth'})">Start Chatting Now!</button></section>
 <section id="why" class="info"><h2>Why Guppa</h2><div class="whygrid"><div>
 <div class="q">How does matching work?</div><div class="a">Press Start and we connect you with another online partner.</div>
 <div class="q">Is it free?</div><div class="a">Yes, Guppa beta is free to use.</div>
 <div class="q">Can I choose country?</div><div class="a">Yes, select your country and partner country before Start.</div>
 <div class="q">How do I stay safe?</div><div class="a">Never share personal details. Use Report and Block anytime.</div>
-</div><div class="phone"><img src="img7.jpg?v=96" style="width:100%;height:100%;object-fit:cover"></div></div></section>
-<section id="faq" class="info"><h2>FAQ</h2><img class="bandimg light" src="img8.jpg?v=96" alt="Guppa help">
+</div><div class="phone"><img src="img7.jpg?v=98" style="width:100%;height:100%;object-fit:cover"></div></div></section>
+<section id="faq" class="info"><h2>FAQ</h2><img class="bandimg light" src="img8.jpg?v=98" alt="Guppa help">
 <div class="q">How do I start?</div><div class="a">Continue with Google, allow camera and microphone, press Start.</div>
 <div class="q">Camera not showing?</div><div class="a">Allow camera permission in browser and reload page.</div>
 <div class="q">How change partner?</div><div class="a">Tap the video screen.</div>
 <div class="q">Why no partner found?</div><div class="a">Wait a little or change partner country to Any.</div></section>
-<section id="rules" class="info rules"><h2>Rules</h2><p>Guppa is for respectful adult conversation. By using it you agree to these rules.</p><img class="bandimg light" src="img9.jpg?v=96" alt="Chat safely on Guppa">
+<section id="rules" class="info rules"><h2>Rules</h2><p>Guppa is for respectful adult conversation. By using it you agree to these rules.</p><img class="bandimg light" src="img9.jpg?v=98" alt="Chat safely on Guppa">
 <h3>1. Be respectful</h3><ul><li>No harassment or hate</li><li>No nudity or sexual content</li></ul>
 <h3>2. Real camera only</h3><ul><li>No fake video, photos or recordings as camera</li></ul>
 <h3>3. No spam</h3><ul><li>No advertising, links or scams</li></ul>
@@ -361,10 +386,10 @@
 <h2>Guppa Coins — Pricing</h2>
 <p>Guppa Coins are digital coins you can spend on virtual gifts (for example Rose, Chai, Heart, Mic Star, Crown and Bridge Trophy) inside live voice rooms. Coins are delivered <strong>instantly to your in-app Guppa wallet</strong> after successful payment confirmation. All prices are in Pakistani Rupees (PKR).</p>
 <div class="price-grid">
-<div class="price-card"><div class="price-coins">100 coins</div><div class="price-amount">Rs 120</div></div>
-<div class="price-card"><div class="price-coins">550 coins</div><div class="price-amount">Rs 600</div></div>
-<div class="price-card"><div class="price-coins">1,200 coins</div><div class="price-amount">Rs 1,200</div></div>
-<div class="price-card"><div class="price-coins">3,000 coins</div><div class="price-amount">Rs 2,800</div></div>
+<div class="price-card"><div class="price-coin-badge"><svg class="ico price-coin-svg" aria-hidden="true" focusable="false"><use href="#i-coin"></use></svg></div><div class="price-coins">100 coins</div><div class="price-amount">Rs 120</div></div>
+<div class="price-card"><div class="price-coin-badge"><svg class="ico price-coin-svg" aria-hidden="true" focusable="false"><use href="#i-coin"></use></svg></div><div class="price-coins">550 coins</div><div class="price-amount">Rs 600</div></div>
+<div class="price-card"><div class="price-coin-badge"><svg class="ico price-coin-svg" aria-hidden="true" focusable="false"><use href="#i-coin"></use></svg></div><div class="price-coins">1,200 coins</div><div class="price-amount">Rs 1,200</div></div>
+<div class="price-card"><div class="price-coin-badge"><svg class="ico price-coin-svg" aria-hidden="true" focusable="false"><use href="#i-coin"></use></svg></div><div class="price-coins">3,000 coins</div><div class="price-amount">Rs 2,800</div></div>
 </div>
 <p>Payment methods: debit/credit cards, JazzCash, Easypaisa and Raast, processed securely by Safepay. <strong>Buying is in Safepay SANDBOX TEST MODE only — no real money is charged</strong> and sandbox coins are test-only with no cash value. Guppa is in beta with free test coins; this pricing will apply when paid coins launch.</p>
 </section>
@@ -425,6 +450,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script src="js/config.js"></script>
-<script src="js/app.js?v=96"></script>
+<script src="js/app.js?v=98"></script>
 <script>function showSec(id){document.getElementById(id).style.display="block";document.getElementById(id)?.scrollIntoView()}document.querySelectorAll("a[href='#safety']").forEach(a=>a.onclick=e=>{e.preventDefault();showSec(a.hash.slice(1))})</script></body>
 </html>
