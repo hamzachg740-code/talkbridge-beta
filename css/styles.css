@@ -1318,3 +1318,13 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
   .g101c-row-actions { width: 100%; }
   .g101c-action { flex: 1 1 auto; }
 }
+
+/* v102 big mobile camera */
+@media(max-width:760px){
+  .home-banner{padding:10px 14px!important;margin:8px 12px 0!important}
+  .home-banner h2,.home-banner .banner-title{font-size:19px!important}
+  .hot-topics{padding:8px 12px 2px!important}
+  .stage{height:calc(100dvh - 235px)!important;min-height:520px!important;margin:6px 8px 0!important;border-radius:20px!important}
+  .remote-wrap,.local-wrap{min-height:0!important}
+  .guppa-logo-big{width:190px;height:150px}
+}
