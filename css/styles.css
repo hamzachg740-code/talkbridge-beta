@@ -1389,3 +1389,4 @@ h1,h2,h3,.guppa-word,.tile,.btn,.guppa-bottom-nav button,.home-banner,.price-coi
 #splash .logo-mic-svg{width:120px!important;height:120px!important}
 #splash .guppa-word{font-size:58px!important;color:#fff!important}
 #splash .guppa-tag{color:#fff!important}
+#splash .guppa-tag{white-space:nowrap;font-size:11px;letter-spacing:1.5px}
