@@ -700,3 +700,14 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
   #voiceRoomScreen .voice-chat-row{bottom:96px}
   .gift-panel{background:#fff!important;color:#1f2430!important}
 }
+
+/* v97 clear coin logo */
+.coin-logo{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff7cc,#facc15 45%,#d97706);color:#713f12;font-size:13px;font-weight:900;line-height:1;border:2px solid #b45309;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),0 2px 6px rgba(0,0,0,.25);vertical-align:-6px;flex:none}
+.coin-logo-small{width:18px;height:18px;font-size:11px;vertical-align:-4px}
+.price-coin-badge .coin-logo{width:54px;height:54px;font-size:30px;border-width:3px;margin:0 auto 10px}
+.price-coin-badge{display:flex;justify-content:center}
+.coin-avatar{background:#fef3c7!important}
+.coin-avatar .coin-logo{width:34px;height:34px;font-size:19px}
+.profile-menu .coin-logo{width:26px;height:26px;font-size:15px}
+.gift-choice-cost .coin-logo{margin-right:2px}
+.bottom-nav button .nav-ico,.guppa-bottom-nav button span:first-child{font-size:24px!important;line-height:1.1}
