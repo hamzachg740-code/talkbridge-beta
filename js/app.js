@@ -285,7 +285,7 @@
     voiceBeforeUnload();
   });
 
-  // ===== v87 Phase 1: Voice Rooms (SUGO-style model, TalkBridge original) =====
+  // ===== v87 Phase 1: Voice Rooms (SUGO-style model, Guppa original) =====
   // Separate LiveKit Room instance from the 1-to-1 video room. Joining a voice
   // room stops video search/call first; pressing video Start leaves voice first.
   // Seat/mute enforcement is client-side beta-grade (see DEPLOY.md): a modified
@@ -836,7 +836,7 @@
   // Public name never comes from the email address.
   function publicDisplayName() {
     return (myPublicProfile && myPublicProfile.displayName) ||
-      (user && user.displayName) || "TalkBridge user";
+      (user && user.displayName) || "Guppa user";
   }
   function publicPhotoURL() {
     return validHttpsUrl(myPublicProfile && myPublicProfile.photoURL) ||
@@ -868,7 +868,7 @@
     if (!snap.exists) {
       await ref.set({
         uid: user.uid,
-        displayName: (user.displayName || "TalkBridge user").slice(0, 40),
+        displayName: (user.displayName || "Guppa user").slice(0, 40),
         photoURL: validHttpsUrl(user.photoURL) || "",
         country: (els.country && els.country.value) || "Pakistan",
         language: "Urdu", bio: "",
@@ -880,7 +880,7 @@
     }
     // Fill only missing display fields; edited fields/counts/verified untouched.
     const d = snap.data() || {}, fill = {};
-    if (d.displayName === undefined) fill.displayName = (user.displayName || "TalkBridge user").slice(0, 40);
+    if (d.displayName === undefined) fill.displayName = (user.displayName || "Guppa user").slice(0, 40);
     if (d.photoURL === undefined) fill.photoURL = validHttpsUrl(user.photoURL) || "";
     if (d.country === undefined) fill.country = (els.country && els.country.value) || "Pakistan";
     if (d.language === undefined) fill.language = "Urdu";
@@ -935,7 +935,7 @@
   // --- Profile view (own via tab, other via host/author tap) ---
   function renderProfileCard(d, isOwn) {
     d = d || {};
-    const name = d.displayName || "TalkBridge user";
+    const name = d.displayName || "Guppa user";
     avatarInto(pEls.profileAvatar, name, d.photoURL);
     pEls.profileName.textContent = name;
     show(pEls.profileVerified, d.verifiedHost === true);
@@ -996,7 +996,7 @@
           db.collection("follows").doc(user.uid).collection("following").doc(uid).get()
         ]);
         if (viewingUid !== uid) return;
-        viewingProfile = snap.exists ? (snap.data() || {}) : { displayName: "TalkBridge user" };
+        viewingProfile = snap.exists ? (snap.data() || {}) : { displayName: "Guppa user" };
         viewingFollowing = followSnap.exists;
         renderProfileCard(viewingProfile, false);
       } catch (e) { setProfileStatus("Profile error: " + e.message); }
@@ -1047,7 +1047,7 @@
     pEls.profileFollowBtn.disabled = true;
     try {
       viewingFollowing = await toggleFollow(viewingUid,
-        (viewingProfile && viewingProfile.displayName) || "TalkBridge user");
+        (viewingProfile && viewingProfile.displayName) || "Guppa user");
       // Keep the voice-room button in sync when this is the current host.
       if (voiceRoomData && voiceRoomData.hostUid === viewingUid) {
         voiceFollowingHost = viewingFollowing; renderFollowBtn();
@@ -1089,7 +1089,7 @@
     const who = document.createElement("div");
     const authorBtn = document.createElement("button");
     authorBtn.type = "button"; authorBtn.className = "moment-author";
-    authorBtn.textContent = data.authorName || "TalkBridge user";
+    authorBtn.textContent = data.authorName || "Guppa user";
     authorBtn.onclick = () => openProfile(data.authorUid, currentTabName());
     const time = document.createElement("div"); time.className = "moment-time";
     time.textContent = timeText(data.createdAt);
@@ -1190,7 +1190,7 @@
           const c = doc.data() || {};
           const div = document.createElement("div"); div.className = "moment-comment";
           const author = document.createElement("span"); author.className = "msg-author";
-          author.textContent = c.authorName || "TalkBridge user";
+          author.textContent = c.authorName || "Guppa user";
           const body = document.createElement("span"); body.textContent = c.text || "";
           div.appendChild(author); div.appendChild(body);
           if (user && c.authorUid === user.uid) {
@@ -1408,7 +1408,7 @@
     try {
       const claimed = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
-        if (!snap.exists) throw new Error("Wallet not ready. Reopen TalkBridge.");
+        if (!snap.exists) throw new Error("Wallet not ready. Reopen Guppa.");
         const w = snap.data() || {};
         if (w.lastCheckinDate === today) return false;
         tx.update(ref, {
@@ -1523,9 +1523,9 @@
           tx.get(receiverProfileRef), tx.get(eventRef)
         ]);
         if (eventSnap.exists) return; // idempotent: already sent
-        if (!senderSnap.exists) throw new Error("Your wallet is not ready. Reopen TalkBridge.");
-        if (!receiverSnap.exists) throw new Error("Receiver wallet not ready — ask them to reopen TalkBridge.");
-        if (!profileSnap.exists) throw new Error("Receiver profile not ready — ask them to reopen TalkBridge.");
+        if (!senderSnap.exists) throw new Error("Your wallet is not ready. Reopen Guppa.");
+        if (!receiverSnap.exists) throw new Error("Receiver wallet not ready — ask them to reopen Guppa.");
+        if (!profileSnap.exists) throw new Error("Receiver profile not ready — ask them to reopen Guppa.");
         const sw = senderSnap.data() || {}, rw = receiverSnap.data() || {};
         const coins = Number(sw.coins) || 0;
         if (coins < gift.coins) throw new Error("Not enough free coins.");
