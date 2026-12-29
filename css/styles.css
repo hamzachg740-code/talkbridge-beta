@@ -711,3 +711,50 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 .profile-menu .coin-logo{width:26px;height:26px;font-size:15px}
 .gift-choice-cost .coin-logo{margin-right:2px}
 .bottom-nav button .nav-ico,.guppa-bottom-nav button span:first-child{font-size:24px!important;line-height:1.1}
+
+/* v98 high-quality SVG logos/icons */
+.svg-sprite{position:absolute;width:0;height:0;overflow:hidden}
+.ico{display:inline-block;flex:none;vertical-align:-.18em}
+.logo-mic-svg{width:64px;height:64px;color:#fff;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
+.guppa-logo-small .logo-mic-svg{width:44px;height:44px}
+.placeholder .logo-mic-svg{width:46px;height:46px}
+#authCard .logo-mic-svg{width:62px;height:62px}
+.corner-logo{display:inline-flex;align-items:center;gap:6px}
+.corner-mic-svg{width:17px;height:17px;color:#fff}
+.topbar-logo{display:none}
+.mainnav-logo{display:inline-flex;align-items:center;gap:7px}
+.topbar-logo-badge{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#f97316,#ec4899 50%,#06b6d4);box-shadow:0 4px 12px rgba(219,39,119,.35)}
+.topbar-mic-svg{width:19px;height:19px;color:#fff}
+.banner-mic-svg{width:26px;height:26px;color:#fff;vertical-align:-5px}
+.head-ico{width:22px;height:22px;color:#db2777;vertical-align:-4px}
+.flame-ico{width:20px;height:20px;vertical-align:-4px}
+.coin-ico,.diamond-ico{width:20px;height:20px;vertical-align:-5px}
+.gift-ico{width:20px;height:20px;vertical-align:-5px}
+.gift-quick-ico{width:24px;height:24px}
+.price-coin-svg{width:58px;height:58px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.3))}
+.msg-ico{width:28px;height:28px}
+.msg-coin-ico{width:36px;height:36px}
+.msg-ava-mic{background:linear-gradient(135deg,#f97316,#ec4899 55%,#06b6d4)!important;color:#fff;border:0!important}
+.msg-ava-chat{color:#db2777}
+.menu-ico{width:26px;height:26px}
+.profile-menu a .menu-ico-wrap{display:inline-grid;place-items:center;width:28px;height:28px}
+.menu-doc{color:#7c3aed}.menu-refund{color:#059669}.menu-privacy{color:#0369a1}
+.menu-contact{color:#db2777}.menu-rules{color:#d97706}.menu-safety{color:#16a34a}
+.gift-choice-emoji{font-size:44px!important;line-height:1.15}
+.cover-mic-svg{width:54px;height:54px;color:#fff;filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
+.voice-room-live{display:inline-flex;align-items:center;gap:6px}
+.live-dot{width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.35);animation:guppaLivePulse 1.2s ease-in-out infinite}
+@keyframes guppaLivePulse{50%{opacity:.45}}
+.host-seat .voice-seat-avatar::after{content:""!important;width:30px;height:30px;top:-24px;right:-12px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M3.5%2017.5%205%207.8l4.6%203.8L12%205.4l2.4%206.2L19%207.8l1.5%209.7Z%27%20fill%3D%27%23fbbf24%27%20stroke%3D%27%23b45309%27%20stroke-width%3D%271.3%27%20stroke-linejoin%3D%27round%27%2F%3E%3Crect%20x%3D%274.6%27%20y%3D%2718.6%27%20width%3D%2714.8%27%20height%3D%272.2%27%20rx%3D%271.1%27%20fill%3D%27%23f59e0b%27%2F%3E%3C%2Fsvg%3E") center/contain no-repeat;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
+.empty-seat .voice-seat-avatar::after{content:"+"!important;font-size:17px;font-weight:900;padding-right:20px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Crect%20x%3D%279%27%20y%3D%272.5%27%20width%3D%276%27%20height%3D%2711%27%20rx%3D%273%27%20fill%3D%27%23e9d5ff%27%2F%3E%3Cpath%20d%3D%27M5.5%2010.5a6.5%206.5%200%200%200%2013%200M12%2017v3.2M8.6%2020.6h6.8%27%20fill%3D%27none%27%20stroke%3D%27%23e9d5ff%27%20stroke-width%3D%272.1%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E") right center/19px 19px no-repeat}
+@media(max-width:760px){
+  .wallet-bar::before{content:none!important}
+  .topbar-logo{display:inline-flex;align-items:center;gap:7px;flex:none;color:#db2777;font-weight:900;font-size:20px;margin-right:2px}
+  .gbn-ico{display:flex;align-items:center;justify-content:center;height:28px}
+  .nav-svg{width:26px;height:26px}
+  .gbn-btn.active .nav-svg{color:#db2777}
+  .gbn-center-ico{width:56px;height:56px;margin-top:-28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#ec4899,#8b5cf6);box-shadow:0 12px 28px rgba(219,39,119,.45);border:3px solid #fff}
+  .nav-center-svg{width:29px;height:29px;color:#fff}
+  .logo-mic-svg{width:54px;height:54px}
+  .gift-choice-emoji{font-size:44px!important}
+}
