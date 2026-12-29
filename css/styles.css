@@ -758,3 +758,270 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
   .logo-mic-svg{width:54px;height:54px}
   .gift-choice-emoji{font-size:44px!important}
 }
+
+/* v99 fragments/a.css */
+/* =====================================================================
+   Guppa v99 fragment A styles: free DM list/thread, Recommend/Following
+   cards, VIP badge, profile medals, VIP room-entry banner.
+   Light white/pink-purple theme (matches v96 home + Message shell);
+   entry banner is gold-on-purple so it also reads on the dark room.
+   Append AFTER the existing styles.css content. Uses only the ids and
+   classes emitted by fragments/a-dm-recommend-vip.js (+ existing
+   .voice-seat-vip emitted by seatCard in app.js).
+   ===================================================================== */
+
+/* Message section must be reachable on desktop too; the .hidden class
+   (display:none !important) still controls visibility. */
+.message-section{display:block}
+.message-section.hidden{display:none!important}
+
+/* --- VIP badge (cards, DM rows, seat cards) --- */
+.vip-badge{display:inline-flex;align-items:center;flex:none;background:linear-gradient(90deg,#f59e0b,#facc15);color:#451a03;border:1px solid #b45309;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:900;line-height:1.5;white-space:nowrap;box-shadow:0 2px 8px rgba(245,158,11,.35)}
+.voice-seat-vip{display:inline-block;margin-top:3px;background:linear-gradient(90deg,#f59e0b,#facc15);color:#451a03;border:1px solid rgba(180,83,9,.7);border-radius:999px;padding:1px 8px;font-size:10px;font-weight:900;line-height:1.6;white-space:nowrap}
+
+/* --- Profile VIP line + medals --- */
+.profile-vip{display:inline-block;margin:4px auto 2px;background:linear-gradient(90deg,#f59e0b,#facc15);color:#451a03;border:1px solid #b45309;border-radius:999px;padding:4px 14px;font-size:14px;font-weight:900;box-shadow:0 4px 14px rgba(245,158,11,.35)}
+.profile-vip.hidden{display:none!important}
+.profile-medals{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0 4px}
+.profile-medals.hidden{display:none!important}
+.medal-chip{display:inline-flex;align-items:center;background:#fffbeb;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:800;box-shadow:0 2px 8px rgba(245,158,11,.18)}
+
+/* --- Recommend / Following feed --- */
+.recommend-section{margin-top:6px}
+.recommend-feed{display:grid;gap:12px;margin-top:10px}
+.rec-card{background:#fff;color:#1f2430;border:1px solid #f6dce9;border-radius:20px;padding:14px;box-shadow:0 8px 22px rgba(219,39,119,.07)}
+.rec-main{display:flex;align-items:center;gap:13px;width:100%;text-align:left;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit}
+.rec-avatar{flex:none;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(135deg,#ec4899,#8b5cf6);color:#fff;font-size:24px;font-weight:900;border:2px solid #f9c6de}
+.rec-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.rec-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rec-name-row{display:flex;align-items:center;gap:8px;min-width:0}
+.rec-name{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-meta{color:#6b7280;font-size:13px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-followers{color:#db2777;font-size:13px;font-weight:800}
+.rec-actions{display:flex;gap:10px;margin-top:12px}
+.rec-actions .btn{flex:1;padding:11px 10px;font-size:15px}
+.rec-follow-btn{background:#fff1f7;color:#9d174d;border:1px solid #f9c6de}
+.rec-follow-btn.is-following{background:#ecfdf5;color:#065f46;border-color:#a7f3d0}
+.rec-msg-btn{background:linear-gradient(90deg,#ec4899,#8b5cf6);color:#fff;border:1px solid transparent}
+.rec-note{background:#fff1f7;color:#9d174d;border:1px solid #f9c6de;border-radius:16px;padding:12px 14px;margin:0;font-size:14px;line-height:1.5;font-weight:650}
+.rec-empty{background:#fff;color:#6b7280;border:2px dashed #f0abcf;border-radius:20px;padding:20px 16px;margin:0;text-align:center;line-height:1.55;font-weight:650}
+
+/* --- DM list --- */
+.dm-list{display:grid;gap:10px;margin-top:8px}
+.dm-list.hidden{display:none!important}
+.dm-list-head{margin:14px 2px 0;font-size:16px;color:#1f2430}
+.dm-row{display:flex;align-items:center;gap:13px;width:100%;text-align:left;background:#fff;border:1px solid #f6dce9;border-radius:20px;padding:13px 14px;box-shadow:0 8px 22px rgba(219,39,119,.07);color:#1f2430;font:inherit;cursor:pointer}
+.dm-row.has-unread{border-color:#f472b6;background:#fff5fa}
+.dm-avatar{flex:none;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(135deg,#fdf2f8,#ede9fe);color:#db2777;font-size:22px;font-weight:900;border:2px solid #f9c6de}
+.dm-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.dm-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.dm-name-row{display:flex;align-items:center;gap:8px;min-width:0}
+.dm-name{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-last{color:#6b7280;font-size:13px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-row.has-unread .dm-last{color:#1f2430;font-weight:750}
+.dm-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.dm-time{color:#9ca3af;font-size:11px;font-weight:700;white-space:nowrap}
+.dm-unread{min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:#db2777;color:#fff;font-size:12px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(219,39,119,.4)}
+.dm-start-pill{color:#db2777;background:#fff1f7;border:1px solid #f9c6de;border-radius:999px;padding:4px 11px;font-size:13px;font-weight:900;white-space:nowrap}
+.dm-empty{background:#fff;color:#6b7280;border:2px dashed #f0abcf;border-radius:20px;padding:18px 16px;margin:0;text-align:center;line-height:1.55;font-weight:650}
+
+/* --- DM thread --- */
+.dm-thread{margin-top:8px}
+.dm-thread.hidden{display:none!important}
+.dm-thread-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.dm-thread-head .btn{padding:9px 14px;font-size:14px}
+#dmTitle{flex:1;min-width:90px;font-size:18px;color:#1f2430;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-log{height:340px;background:#fff5fa;border:1px solid #f6dce9;border-radius:20px;padding:14px}
+.dm-log .msg{background:#fff;color:#1f2430;border:1px solid #f6dce9;border-bottom-left-radius:5px;box-shadow:0 3px 10px rgba(219,39,119,.06);overflow-wrap:anywhere;line-height:1.45}
+.dm-log .msg.me{align-self:flex-end;background:linear-gradient(135deg,#ec4899,#8b5cf6);color:#fff;border-color:transparent;border-bottom-left-radius:14px;border-bottom-right-radius:5px}
+.dm-log .msg.sys{align-self:center;background:transparent;border:0;box-shadow:none;color:#9d174d;font-size:13px;font-weight:700;text-align:center}
+.dm-log .msg-author{display:block;font-weight:900;color:#db2777;font-size:12px;margin-bottom:2px}
+.dm-msg-text{display:block;white-space:pre-wrap}
+.dm-msg-time{display:block;margin-top:4px;font-size:11px;opacity:.65;text-align:right}
+.dm-thread .voice-chat-row{position:static;background:transparent;padding:0}
+.dm-thread .voice-chat-row input{background:#fff;color:#1f2430;border:1px solid #f0c9dd;border-radius:999px;padding:13px 16px;outline:none}
+.dm-thread .voice-chat-row input:focus{border-color:#ec4899;box-shadow:0 0 0 3px rgba(236,72,153,.18)}
+.dm-thread .voice-chat-row .btn.primary{background:linear-gradient(90deg,#ec4899,#8b5cf6);color:#fff;border-color:transparent;border-radius:999px}
+
+/* --- Unread badge on the bottom-nav Message button --- */
+.gbn-btn{position:relative}
+.gbn-btn .dm-badge{position:absolute;top:1px;right:calc(50% - 24px);z-index:2;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#db2777;color:#fff;border:2px solid #fff;font-size:11px!important;font-weight:900;line-height:15px;text-align:center;box-shadow:0 3px 9px rgba(219,39,119,.45);pointer-events:none}
+.gbn-btn .dm-badge.hidden{display:none!important}
+
+/* --- VIP room-entry banner (light page + dark party room) --- */
+.entry-banner{margin:10px 0;padding:13px 18px;border-radius:999px;background:linear-gradient(90deg,#7c3aed,#db2777 55%,#f59e0b);color:#fff;font-size:16px;font-weight:900;text-align:center;border:1px solid rgba(250,204,21,.85);box-shadow:0 10px 28px rgba(124,58,237,.45);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.entry-banner.hidden{display:none!important}
+.entry-banner-show{animation:g99aEntrySlide .55s cubic-bezier(.2,.9,.25,1.2) both}
+#voiceRoomScreen .entry-banner{border-color:rgba(250,204,21,.95);box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 22px rgba(245,158,11,.45)}
+@keyframes g99aEntrySlide{
+  0%{opacity:0;transform:translateX(-60%) scale(.92)}
+  60%{opacity:1;transform:translateX(3%) scale(1.02)}
+  100%{opacity:1;transform:translateX(0) scale(1)}
+}
+@media (prefers-reduced-motion:reduce){
+  .entry-banner-show{animation:none}
+}
+
+/* --- Small screens --- */
+@media (max-width:760px){
+  .rec-card{padding:13px}
+  .rec-avatar{width:52px;height:52px;font-size:22px}
+  .rec-actions .btn{padding:11px 6px;font-size:14px}
+  .dm-log{height:46dvh;min-height:260px}
+  .dm-thread-head .btn{padding:8px 11px;font-size:13px}
+  #dmTitle{font-size:16px}
+  .entry-banner{font-size:14px;padding:11px 14px}
+}
+
+/* v99 fragments/b.css */
+/* ===== v99 fragment B: PK battle, room games, topic/system chat,
+   big-gift overlay + combo ===== */
+
+/* --- PK battle panel --- */
+.pk-panel{margin:14px 0;padding:14px 16px}
+.pk-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pk-head strong{font-size:17px}
+.pk-timer{font-variant-numeric:tabular-nums;font-weight:900;font-size:18px;color:#b45309;min-width:52px}
+#pkStartBtn{margin-left:auto}
+#pkStartBtn:disabled{opacity:.55;cursor:not-allowed}
+.pk-bar{display:flex;height:26px;margin:12px 0 8px;border-radius:999px;overflow:hidden;background:#e5e7eb;box-shadow:inset 0 1px 3px rgba(0,0,0,.18)}
+.pk-bar-a,.pk-bar-b{display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden;white-space:nowrap;color:#fff;font-size:12px;font-weight:900;letter-spacing:.04em;transition:width .6s ease}
+.pk-bar-a{background:linear-gradient(90deg,#2563eb,#06b6d4)}
+.pk-bar-a::after{content:"TEAM A"}
+.pk-bar-b{background:linear-gradient(90deg,#ec4899,#f43f5e)}
+.pk-bar-b::after{content:"TEAM B"}
+#pkStatus{margin:4px 0 0;line-height:1.45}
+@media(max-width:520px){
+  .pk-panel{padding:12px}
+  #pkStartBtn{margin-left:0}
+  .pk-bar{height:24px}
+}
+
+/* --- Room games buttons --- */
+.room-games{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.room-games .btn{flex:1 1 90px;padding:9px 10px;font-size:14px}
+.room-games .btn:disabled{opacity:.55;cursor:not-allowed}
+
+/* --- Topic / truth / system chat messages --- */
+.msg.topic,.msg.truth,.voice-chat-log .msg.topic,.voice-chat-log .msg.truth{
+  align-self:stretch;max-width:100%;
+  background:linear-gradient(135deg,rgba(37,99,235,.92),rgba(124,58,237,.92))!important;
+  border:1px solid rgba(255,255,255,.25);border-radius:16px;color:#fff!important}
+.msg.topic .msg-author,.msg.truth .msg-author,
+.voice-chat-log .msg.topic .msg-author,.voice-chat-log .msg.truth .msg-author{color:#fde68a!important}
+.msg.system,.voice-chat-log .msg.system{
+  align-self:center;max-width:94%;text-align:center;
+  background:linear-gradient(135deg,#fef3c7,#fde68a)!important;
+  border:1px solid #f59e0b;border-radius:999px;color:#78350f!important;
+  font-weight:800;padding:8px 16px}
+.msg.system .msg-author,.voice-chat-log .msg.system .msg-author{display:none}
+
+/* --- Admin tag (seat card, integrator-rendered) --- */
+.admin-tag{display:inline-block;padding:2px 8px;border-radius:999px;background:#7c3aed;color:#fff;font-size:11px;font-weight:900;letter-spacing:.03em;vertical-align:middle}
+
+/* --- Big gift full-screen overlay (rocket / sports car / dream castle) ---
+   Base .gift-animation is already fixed inset:0, pointer-events:none and
+   .hidden-controlled by playGiftAnimation; .big adds the stage + drive. */
+.gift-animation.big{
+  z-index:140;
+  background:radial-gradient(circle at 50% 42%,rgba(253,224,71,.34),rgba(2,6,23,.72) 62%,rgba(2,6,23,.88));
+  overflow:hidden}
+.gift-animation.big .gift-animation-emoji{
+  font-size:clamp(150px,42vw,300px);line-height:1.05;
+  filter:drop-shadow(0 24px 44px rgba(0,0,0,.5))}
+.gift-animation.big.play .gift-animation-emoji{animation:b99BigGiftDrive 2.6s ease both}
+.gift-animation.big .gift-animation-text{
+  font-size:clamp(17px,4.6vw,24px);padding:12px 24px;
+  background:linear-gradient(135deg,rgba(120,53,15,.92),rgba(0,0,0,.82));
+  border:2px solid #fbbf24;box-shadow:0 12px 34px rgba(0,0,0,.45)}
+.gift-animation.big.play .gift-animation-text{animation:b99BigGiftText 2.6s ease both}
+@keyframes b99BigGiftDrive{
+  0%{transform:translate(-42vw,20vh) scale(.35) rotate(-14deg);opacity:0}
+  22%{transform:translate(0,-2vh) scale(1.18) rotate(4deg);opacity:1}
+  45%{transform:translate(0,-5vh) scale(1) rotate(-3deg);opacity:1}
+  68%{transform:translate(0,-1vh) scale(1.08) rotate(2deg);opacity:1}
+  86%{transform:translate(10vw,-8vh) scale(.92) rotate(6deg);opacity:1}
+  100%{transform:translate(44vw,-22vh) scale(.55) rotate(12deg);opacity:0}
+}
+@keyframes b99BigGiftText{
+  0%{transform:translateY(26px) scale(.85);opacity:0}
+  20%{transform:translateY(0) scale(1.06);opacity:1}
+  34%{transform:translateY(0) scale(1);opacity:1}
+  84%{transform:translateY(0) scale(1);opacity:1}
+  100%{transform:translateY(-12px);opacity:0}
+}
+
+/* --- Combo counter (same sender+gift repeated within 8s) --- */
+.gift-animation.combo .gift-animation-text,
+.gift-animation-text.gift-combo{
+  background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff!important;
+  border:2px solid #fff7ed;box-shadow:0 10px 30px rgba(239,68,68,.5)}
+.gift-animation.play.combo .gift-animation-text{animation:b99ComboPop .45s ease both}
+@keyframes b99ComboPop{
+  0%{transform:scale(.82)}
+  55%{transform:scale(1.18)}
+  100%{transform:scale(1)}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .gift-animation.big.play .gift-animation-emoji,
+  .gift-animation.big.play .gift-animation-text,
+  .gift-animation.play.combo .gift-animation-text{animation:none}
+  .pk-bar-a,.pk-bar-b{transition:none}
+}
+
+/* v99 fragments/c.css */
+/* v99 fragment C: host programme, daily tasks, moment media, install.
+   Append to styles.css. Pink Guppa theme; mobile-first. */
+
+#hostCard, #tasksCard, #installCard { text-align: center; }
+#hostCard .profile-counts, #tasksCard .profile-counts { justify-content: center; }
+#hostApplyBtn, #installAppBtn { width: 100%; max-width: 340px; margin-top: 8px; }
+#hostApplyBtn:disabled, #installAppBtn:disabled { opacity: .65; }
+
+.tasks-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; text-align: left; }
+.task-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: #fdf2f8; border: 1px solid #f9a8d4; border-radius: 16px; padding: 12px 14px;
+}
+.task-row.task-done { background: #fff7ed; border-color: #fdba74; }
+.task-row.task-claimed { background: #f0fdf4; border-color: #86efac; }
+.task-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.task-main strong { color: #831843; font-size: 15px; }
+.task-main small { color: #9d4a6b; font-size: 12.5px; }
+.task-claim-btn { flex: 0 0 auto; min-width: 92px; border-radius: 999px; }
+.task-claim-btn:disabled { opacity: .6; }
+
+.moment-media-row {
+  display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 10px 0 4px;
+}
+.moment-file-btn { cursor: pointer; }
+#momentVoiceBtn.recording {
+  background: #dc2626; border-color: #dc2626; color: #fff;
+  animation: c-record-pulse 1.2s ease-in-out infinite;
+}
+@keyframes c-record-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }
+
+.moment-media-preview {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 8px 0;
+}
+.moment-media-preview:empty { margin: 0; }
+.moment-media-img, .moment-image {
+  display: block; width: 100%; max-width: 420px; max-height: 420px;
+  object-fit: cover; border-radius: 18px; border: 1px solid #f9a8d4;
+}
+.moment-media-audio, .moment-audio { width: 100%; max-width: 420px; }
+.moment-media-clear { border-radius: 999px; }
+
+@media (max-width: 480px) {
+  .task-row { padding: 10px 12px; }
+  .task-claim-btn { min-width: 82px; padding-left: 10px; padding-right: 10px; }
+  .moment-media-row .btn { flex: 1 1 140px; text-align: center; }
+}
+
+/* v99 integrator */
+.voice-seat-vip{display:inline-block;background:linear-gradient(90deg,#f59e0b,#db2777);color:#fff;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;margin-top:2px}
+.dm-badge{position:absolute;top:2px;right:calc(50% - 26px);background:#dc2626;color:#fff;font-size:11px;font-weight:800;border-radius:999px;min-width:18px;height:18px;display:grid;place-items:center;padding:0 4px;z-index:2}
+.gbn-btn{position:relative}
+.moment-audio{width:100%;margin:8px 0}
+.entry-banner{position:sticky;top:8px;z-index:5;background:linear-gradient(90deg,#7c3aed,#db2777,#f59e0b);color:#fff;font-weight:800;text-align:center;border-radius:999px;padding:10px 14px;margin:8px 0;box-shadow:0 10px 26px rgba(219,39,119,.4)}
