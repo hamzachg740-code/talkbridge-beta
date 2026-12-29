@@ -4164,7 +4164,7 @@ window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.
     '<button id="gbVoiceOwnPlayBtn" class="btn hidden" type="button">▶ Play mine</button></div>' +
     '<p id="gbPhotoStatus" class="gb-status" role="status"></p></div>' +
     '<div id="gbSpinCard" class="gb-card"><h3>🎡 Lucky spin</h3>' +
-    '<p class="gb-note">One free spin every day (Pakistan time). Win 1, 2, 5 or 10 free coins. Free test coins only — no cash value.</p>' +
+    '<p class="gb-note" style="color:#fff;font-weight:900;text-shadow:0 1px 6px rgba(0,0,0,.35)">One free spin every day (Pakistan time). Win 1, 2, 5 or 10 free coins. Free test coins only — no cash value.</p>' +
     '<div class="gb-wheel-wrap"><div class="gb-wheel-pointer" aria-hidden="true">▼</div>' +
     '<div id="gbWheel" class="gb-wheel" aria-hidden="true">' +
     [1, 2, 5, 10, 2, 1, 5, 2].map(function (n, i) {
