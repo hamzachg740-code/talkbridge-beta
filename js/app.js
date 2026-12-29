@@ -308,6 +308,7 @@
   let voiceRoomId = null, voiceRoomData = null, voiceAudioEls = [];
   let voiceHeartbeatTimer = null, voiceCounted = false, voiceJoining = false;
   let voiceMicWanted = true, voiceFollowingHost = false, voiceEnding = false;
+  window.GuppaBridge={getVoiceRoom:()=>voiceLKRoom,getVoiceRoomId:()=>voiceRoomId,getUser:()=>user};
 
   function myDisplayName() {
     if (!user) return "User";
@@ -826,7 +827,7 @@
       }, (e) => setRoomStatus("Chat error: " + e.message));
   }
   async function sendVoiceChat() {
-    const text = vEls.vrChatInput.value.trim().slice(0, 500);
+    const text = (window.guppaCleanText?window.guppaCleanText(vEls.vrChatInput.value.trim().slice(0, 500)):vEls.vrChatInput.value.trim().slice(0, 500));
     if (!text || !voiceRoomId || !user) return;
     vEls.vrChatInput.value = "";
     if (G99.quizCheck && await G99.quizCheck(text)) return;
@@ -1278,7 +1279,7 @@
     commentUnsubs.set(key, unsub);
   }
   async function addMomentComment(id, input) {
-    const text = input.value.trim().slice(0, 300);
+    const text = (window.guppaCleanText?window.guppaCleanText(input.value.trim().slice(0, 300)):input.value.trim().slice(0, 300));
     if (!text || !user || !db) return;
     input.value = "";
     const momentRef = db.collection("moments").doc(id);
@@ -1305,7 +1306,7 @@
   if (pEls.momentPostBtn) pEls.momentPostBtn.onclick = async () => {
     if (!user || !db) { setMomentsStatus("Sign in first."); return; }
     const media = window.__guppaMomentMedia || {};
-    let text = pEls.momentText.value.trim().slice(0, 500);
+    let text = (window.guppaCleanText?window.guppaCleanText(pEls.momentText.value.trim().slice(0, 500)):pEls.momentText.value.trim().slice(0, 500));
     if (!text && (media.imageData || media.audioData)) text = media.audioData ? "🎤 Voice moment" : "📷 Photo moment";
     if (!text) { setMomentsStatus("Write something first."); return; }
     const imageURL = validHttpsUrl(pEls.momentImage.value);
@@ -2018,7 +2019,7 @@
   function g99aRecommendCard(profile) {
     const uid = profile.uid;
     const name = profile.displayName || g99aFollowingNames.get(uid) || "Guppa user";
-    const card = g99aEl("article", "rec-card");
+    const card = g99aEl("article", "rec-card"); try{card.dataset.uid=p.uid||p.id||"";}catch(e){}
 
     const main = g99aEl("button", "rec-main");
     main.type = "button";
@@ -2382,7 +2383,7 @@
     const sendBtn = $("dmSendBtn");
     if (!me || !db || !input || g99aSending) return;
     if (!g99aActivePairId || !g99aActiveOtherUid) return;
-    const text = input.value.trim().slice(0, 500);
+    const text = (window.guppaCleanText?window.guppaCleanText(input.value.trim().slice(0, 500)):input.value.trim().slice(0, 500));
     if (!text) return;
     const pairId = g99aActivePairId;
     const otherUid = g99aActiveOtherUid;
@@ -3980,4 +3981,2292 @@ window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.
       }
     }, 1000);
   })();
+})();
+
+/* v101 fragment B */
+/* ======================================================================
+   Guppa v101 fragment B — features 4-7
+   4. Search + filters (people prefix search, room chips, country filter)
+   5. Profile photo upload / cover gradient / voice intro
+   6. Events, lucky spin, families
+   7. Live captions + Urdu<->English phrase translation (own mic only)
+
+   INTEGRATION CONTRACT
+   - Load AFTER js/app.js. This is a guarded standalone IIFE: app.js keeps
+     db/user/els private inside its own IIFE (verified in v100), so this
+     fragment uses the Firebase compat globals the page already loads
+     (firebase.auth() / firebase.firestore()) and its own auth listener.
+     It also works if inlined inside the app IIFE.
+   - HTML blocks come from fragment-b.html; any block whose ids are
+     missing is self-injected at the same anchor, so a missed paste
+     degrades gracefully. CSS: fragment-b.css after styles.css.
+   - Optional integrator hooks (set before or after load):
+       window.GuppaB.openProfile = function (uid) { ... }  // exact profile open
+     Without it, tapping a search result clicks the matching Recommend
+     card if present, else tells the user honestly. Adding data-uid to
+     .rec-card in the v101 render makes avatar/voice matching exact;
+     until then recommend cards are matched by name + country text.
+   - Rules: photo/cover/voiceIntro, lucky-spin and families writes need
+     the v101 Firestore rules diff in NOTES-B.md. Until published those
+     saves fail with permission-denied and the UI says so plainly.
+     Search, filters, events and captions work on v100 rules.
+   - No fake data, no GPS/fake distance, free DM untouched.
+   ====================================================================== */
+(function () {
+  "use strict";
+  if (window.__guppaFragB) return;
+  window.__guppaFragB = true;
+
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+  function setText(id, text) { var n = $(id); if (n) n.textContent = text || ""; }
+  function showNode(n, yes) { if (n) n.classList.toggle("hidden", !yes); }
+  function errText(e) { return (e && e.message) ? e.message : String(e || "error"); }
+  function isPermissionError(e) {
+    return e && (e.code === "permission-denied" ||
+      /permission|insufficient/i.test(String(e.message || "")));
+  }
+  function todayPKT() {
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit"
+      }).format(new Date());
+    } catch (_) {
+      var d = new Date();
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+        "-" + String(d.getDate()).padStart(2, "0");
+    }
+  }
+  function serverTs() {
+    try { return firebase.firestore.FieldValue.serverTimestamp(); }
+    catch (_) { return new Date(); }
+  }
+  /* Only https URLs and our own resized data images are ever put in <img>. */
+  function safePhotoSrc(v) {
+    var s = String(v || "").trim();
+    if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
+    try { return new URL(s).protocol === "https:" ? s : ""; } catch (_) { return ""; }
+  }
+  function safeAudioSrc(v) {
+    var s = String(v || "").trim();
+    return /^data:audio\/[a-z0-9.+-]+(;codecs=[a-z0-9.+-]+)?;base64,[A-Za-z0-9+/=]+$/i.test(s) ? s : "";
+  }
+  function avatarInto(box, name, photoURL) {
+    if (!box) return;
+    var src = safePhotoSrc(photoURL);
+    box.textContent = "";
+    if (src) {
+      var img = document.createElement("img");
+      img.alt = "";
+      img.onerror = function () {
+        box.textContent = (name || "?").trim().charAt(0).toUpperCase() || "?";
+      };
+      img.src = src;
+      box.appendChild(img);
+    } else {
+      box.textContent = (name || "?").trim().charAt(0).toUpperCase() || "?";
+    }
+  }
+
+  var COVERS = ["sunset", "ocean", "grape", "mint", "rose", "night"];
+  var MEDIA_CAP = 380000; /* chars of base64 dataURL; rules cap is 400000 */
+
+  var db = null, user = null, myProfile = null;
+  var unsubs = [], observers = [], timers = [];
+  var profileCache = new Map(); /* uid -> publicProfiles doc (limit 50) */
+  var sharedAudio = null, sharedAudioKey = "";
+
+  function playVoiceIntro(key, dataUrl, btn) {
+    var src = safeAudioSrc(dataUrl);
+    if (!src) return;
+    if (sharedAudio && sharedAudioKey === key && !sharedAudio.paused) {
+      sharedAudio.pause();
+      if (btn) btn.textContent = btn.dataset.gbPlayLabel || "▶ Voice intro";
+      return;
+    }
+    if (sharedAudio) sharedAudio.pause();
+    sharedAudio = new Audio(src);
+    sharedAudioKey = key;
+    if (btn) {
+      if (!btn.dataset.gbPlayLabel) btn.dataset.gbPlayLabel = btn.textContent;
+      btn.textContent = "⏹ Stop";
+      sharedAudio.onended = sharedAudio.onpause = function () {
+        btn.textContent = btn.dataset.gbPlayLabel || "▶ Voice intro";
+      };
+    }
+    sharedAudio.play().catch(function () {
+      if (btn) btn.textContent = btn.dataset.gbPlayLabel || "▶ Voice intro";
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Self-inject any missing HTML block (same ids as fragment-b.html)    */
+  /* ------------------------------------------------------------------ */
+  function injectHtml(html) {
+    var t = document.createElement("template");
+    t.innerHTML = html.trim();
+    return t.content;
+  }
+  var HOME_TOOLS_HTML =
+    '<div id="gbHomeTools" class="gb-tools">' +
+    '<div class="gb-search-row">' +
+    '<input id="gbSearchInput" type="search" maxlength="40" autocomplete="off" placeholder="🔎 Search people by name…" aria-label="Search people by name">' +
+    '<select id="gbCountryFilter" aria-label="Filter recommend by country">' +
+    '<option value="">All countries</option><option>Pakistan</option><option>India</option>' +
+    '<option>United Arab Emirates</option><option>Saudi Arabia</option><option>United Kingdom</option>' +
+    '<option>United States</option><option>Canada</option><option>Other</option></select></div>' +
+    '<p id="gbSearchStatus" class="gb-status" role="status"></p>' +
+    '<div id="gbSearchResults" class="gb-search-results"></div>' +
+    '<p id="gbCountryEmpty" class="gb-empty hidden">No recommend profiles from this country yet. Real profiles appear here as people join.</p>' +
+    '<div id="gbEventsCard" class="gb-card"><h3>📅 Guppa Events</h3>' +
+    '<div class="gb-event-row"><span class="gb-event-main"><strong>Daily Urdu Gupshup</strong>' +
+    '<small id="gbEventDailyText">Every day 9:00 PM PKT in Chatroom voice rooms.</small></span>' +
+    '<button id="gbEventJoinBtn" class="btn primary gb-event-btn" type="button">Open Chatroom</button></div>' +
+    '<div class="gb-event-row"><span class="gb-event-main"><strong>🏆 Weekly top host</strong>' +
+    '<small id="gbEventTopHost">Loading real gift leaderboard…</small></span>' +
+    '<button id="gbEventBoardBtn" class="btn gb-event-btn" type="button">See leaderboard</button></div>' +
+    '<p class="gb-note">Real events only — no invented counts. The 9 PM room opens when a real host creates it in Chatroom.</p>' +
+    "</div></div>";
+  var ROOM_TOOLS_HTML =
+    '<div id="gbRoomTools" class="gb-tools">' +
+    '<input id="gbRoomSearch" type="search" maxlength="60" autocomplete="off" placeholder="🔎 Search rooms by title or host…" aria-label="Search rooms by title or host">' +
+    '<div id="gbRoomChips" class="gb-chips" role="group" aria-label="Filter rooms">' +
+    ["All", "Urdu", "English", "Urdu Gupshup", "English Practice", "Singing", "Quiz", "General"]
+      .map(function (c) {
+        return '<button type="button" class="gb-chip' + (c === "All" ? " active" : "") +
+          '" data-gb-room-filter="' + c + '">' + c + "</button>";
+      }).join("") +
+    '</div><p id="gbRoomFilterEmpty" class="gb-empty hidden">No live room matches this search/filter right now.</p></div>';
+  var CAPTION_HTML =
+    '<div id="gbCaptionBar" class="gb-caption-bar">' +
+    '<button id="gbCaptionToggle" class="btn" type="button" aria-pressed="false">💬 Captions: Off</button>' +
+    '<select id="gbCaptionLang" aria-label="Caption language">' +
+    '<option value="ur-PK">اردو (ur-PK)</option><option value="en-US">English (en-US)</option></select>' +
+    '<span id="gbCaptionNote" class="gb-note">Captions your own voice only.</span></div>' +
+    '<div id="gbCaptionOverlay" class="gb-caption-overlay hidden" aria-live="polite">' +
+    '<div id="gbCaptionText" class="gb-caption-text"></div>' +
+    '<div id="gbCaptionTranslation" class="gb-caption-translation"></div></div>';
+  var ME_HTML =
+    '<div id="gbPhotoCard" class="gb-card"><h3>🖼️ My photo, cover &amp; voice intro</h3>' +
+    '<label class="btn gb-file-btn">📷 Upload profile photo<input id="gbPhotoFile" type="file" accept="image/*" class="hidden"></label>' +
+    '<p class="gb-note">Photo is resized to max 400px on your phone before saving. Needs the v101 rules update (see NOTES-B.md) — until then the save will be refused by Firestore.</p>' +
+    '<p class="gb-label">Profile cover</p><div id="gbCoverRow" class="gb-cover-row" role="group" aria-label="Choose profile cover">' +
+    COVERS.map(function (c) {
+      return '<button type="button" class="gb-cover-swatch gb-cover-' + c +
+        '" data-gb-cover="' + c + '" aria-label="' + c + ' cover"></button>';
+    }).join("") + "</div>" +
+    '<div class="gb-row"><button id="gbVoiceRecordBtn" class="btn" type="button">🎤 Record voice intro (15s)</button>' +
+    '<button id="gbVoiceOwnPlayBtn" class="btn hidden" type="button">▶ Play mine</button></div>' +
+    '<p id="gbPhotoStatus" class="gb-status" role="status"></p></div>' +
+    '<div id="gbSpinCard" class="gb-card"><h3>🎡 Lucky spin</h3>' +
+    '<p class="gb-note">One free spin every day (Pakistan time). Win 1, 2, 5 or 10 free coins. Free test coins only — no cash value.</p>' +
+    '<div class="gb-wheel-wrap"><div class="gb-wheel-pointer" aria-hidden="true">▼</div>' +
+    '<div id="gbWheel" class="gb-wheel" aria-hidden="true">' +
+    [1, 2, 5, 10, 2, 1, 5, 2].map(function (n, i) {
+      return '<span class="gb-wheel-label" style="--a:' + (i * 45) + 'deg">' + n + "</span>";
+    }).join("") +
+    '<span class="gb-wheel-hub">G</span></div></div>' +
+    '<button id="gbSpinBtn" class="btn primary" type="button">Spin free</button>' +
+    '<p id="gbSpinStatus" class="gb-status" role="status"></p></div>' +
+    '<div id="gbFamiliesCard" class="gb-card"><h3>👨‍👩‍👧 Families</h3>' +
+    '<p class="gb-note">Real groups made by real Guppa users. Create one, or join one below.</p>' +
+    '<div class="gb-search-row"><input id="gbFamilyName" type="text" maxlength="40" autocomplete="off" placeholder="New family name…" aria-label="New family name">' +
+    '<button id="gbFamilyCreateBtn" class="btn primary" type="button">Create</button></div>' +
+    '<input id="gbFamilySearch" type="search" maxlength="40" autocomplete="off" placeholder="🔎 Search families…" aria-label="Search families">' +
+    '<p id="gbFamiliesStatus" class="gb-status" role="status"></p>' +
+    '<div id="gbFamilyList" class="gb-family-list"></div>' +
+    '<div id="gbFamilyPage" class="gb-family-page hidden">' +
+    '<button id="gbFamilyBackBtn" class="btn" type="button">← All families</button>' +
+    '<h4 id="gbFamilyPageName">Family</h4><p id="gbFamilyPageMeta" class="gb-note"></p>' +
+    '<div id="gbFamilyMembers" class="gb-family-members"></div>' +
+    '<div class="gb-row"><button id="gbFamilyJoinBtn" class="btn primary" type="button">Join family</button>' +
+    '<button id="gbFamilyLeaveBtn" class="btn hidden" type="button">Leave family</button>' +
+    '<button id="gbFamilyDeleteBtn" class="btn danger hidden" type="button">Delete family</button></div>' +
+    "</div></div>";
+
+  function ensureUi() {
+    var homeTop = $("homeTop"), rec = $("recommendSection");
+    if (homeTop && !$("gbHomeTools")) {
+      if (rec && rec.parentNode === homeTop) homeTop.insertBefore(injectHtml(HOME_TOOLS_HTML), rec);
+      else homeTop.appendChild(injectHtml(HOME_TOOLS_HTML));
+    }
+    var voiceHome = $("voiceHome");
+    if (voiceHome && !$("gbRoomTools")) {
+      var create = voiceHome.querySelector(".voice-create");
+      if (create && create.nextSibling) voiceHome.insertBefore(injectHtml(ROOM_TOOLS_HTML), create.nextSibling);
+      else if (create) voiceHome.appendChild(injectHtml(ROOM_TOOLS_HTML));
+      else voiceHome.insertBefore(injectHtml(ROOM_TOOLS_HTML), voiceHome.firstChild);
+    }
+    var roomScreen = $("voiceRoomScreen");
+    if (roomScreen && !$("gbCaptionBar")) {
+      var head = roomScreen.querySelector(".voice-room-head");
+      if (head && head.nextSibling) roomScreen.insertBefore(injectHtml(CAPTION_HTML), head.nextSibling);
+      else roomScreen.insertBefore(injectHtml(CAPTION_HTML), roomScreen.firstChild);
+    }
+    var bio = $("profileBio");
+    if (bio && !$("gbVoicePlayBtn")) {
+      var play = el("button", "btn gb-voice-play hidden", "▶ Voice intro");
+      play.type = "button"; play.id = "gbVoicePlayBtn";
+      bio.parentNode.insertBefore(play, bio.nextSibling);
+    }
+    var edit = $("profileEditCard"), profileSection = $("profileSection");
+    if (profileSection && !$("gbPhotoCard")) {
+      if (edit && edit.nextSibling) profileSection.insertBefore(injectHtml(ME_HTML), edit.nextSibling);
+      else profileSection.appendChild(injectHtml(ME_HTML));
+    }
+  }
+
+  /* ================================================================== */
+  /* 4. Search + filters                                                */
+  /* ================================================================== */
+  var searchTimer = null, searchSeq = 0;
+  function openProfileBestEffort(uid, name) {
+    if (window.GuppaB && typeof window.GuppaB.openProfile === "function") {
+      window.GuppaB.openProfile(uid);
+      return;
+    }
+    /* Fallback: click the matching Recommend card (exact if data-uid). */
+    var cards = document.querySelectorAll("#recommendFeed .rec-card");
+    for (var i = 0; i < cards.length; i++) {
+      var match = cards[i].dataset && cards[i].dataset.uid === uid;
+      if (!match) {
+        var nameEl = cards[i].querySelector(".rec-name");
+        match = nameEl && nameEl.textContent === name;
+      }
+      if (match) {
+        var main = cards[i].querySelector(".rec-main");
+        if (main) { main.click(); return; }
+      }
+    }
+    setText("gbSearchStatus",
+      "Found " + name + ". Open them from Recommend below to view the full profile.");
+  }
+  function personRow(p) {
+    var row = el("div", "gb-person");
+    row.setAttribute("role", "button");
+    row.tabIndex = 0;
+    var av = el("span", "gb-person-avatar");
+    avatarInto(av, p.displayName, p.photoURL);
+    var info = el("span", "gb-person-info");
+    info.appendChild(el("strong", "gb-person-name", p.displayName || "Guppa user"));
+    var meta = [p.country || "", p.language || ""].filter(Boolean).join(" · ");
+    var followers = Math.max(0, Number(p.followersCount) || 0);
+    info.appendChild(el("span", "gb-person-meta",
+      (meta || "Guppa member") + " · " + followers +
+      (followers === 1 ? " follower" : " followers")));
+    row.appendChild(av); row.appendChild(info);
+    if (safeAudioSrc(p.voiceIntro)) {
+      var vb = el("button", "gb-voice-mini", "▶ Voice");
+      vb.type = "button";
+      vb.dataset.gbPlayLabel = "▶ Voice";
+      vb.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        playVoiceIntro("search:" + p.uid, p.voiceIntro, vb);
+      });
+      row.appendChild(vb);
+    }
+    var open = function () { openProfileBestEffort(p.uid, p.displayName || "Guppa user"); };
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
+    });
+    return row;
+  }
+  function runPeopleSearch(q) {
+    var box = $("gbSearchResults");
+    if (!box) return;
+    var seq = ++searchSeq;
+    q = q.trim();
+    if (!q) { box.textContent = ""; setText("gbSearchStatus", ""); return; }
+    if (!db || !user) { setText("gbSearchStatus", "Sign in to search people."); return; }
+    setText("gbSearchStatus", "Searching real Guppa profiles…");
+    /* Firestore prefix search is case-sensitive: try as-typed, Capitalised
+       and UPPER variants, merge, then client-filter by includes. */
+    var variants = [];
+    [q, q.charAt(0).toUpperCase() + q.slice(1), q.toUpperCase()].forEach(function (v) {
+      if (variants.indexOf(v) === -1) variants.push(v);
+    });
+    var queries = variants.map(function (v) {
+      return db.collection("publicProfiles")
+        .orderBy("displayName").startAt(v).endAt(v + "\uf8ff").limit(20).get()
+        .catch(function () { return null; });
+    });
+    /* Client-filter fallback over the cached profiles (substring match). */
+    var cached = [];
+    profileCache.forEach(function (p, uid) {
+      if (p && String(p.displayName || "").toLowerCase().indexOf(q.toLowerCase()) !== -1) {
+        cached.push(Object.assign({}, p, { uid: uid }));
+      }
+    });
+    Promise.all(queries).then(function (snaps) {
+      if (seq !== searchSeq) return; /* a newer search superseded this one */
+      var byUid = new Map();
+      cached.forEach(function (p) { byUid.set(p.uid, p); });
+      snaps.forEach(function (snap) {
+        if (!snap) return;
+        snap.forEach(function (doc) {
+          byUid.set(doc.id, Object.assign({}, doc.data() || {}, { uid: doc.id }));
+        });
+      });
+      var ql = q.toLowerCase();
+      var rows = Array.from(byUid.values()).filter(function (p) {
+        return p.uid !== user.uid &&
+          String(p.displayName || "").toLowerCase().indexOf(ql) !== -1;
+      }).sort(function (a, b) {
+        return String(a.displayName || "").localeCompare(String(b.displayName || ""));
+      }).slice(0, 20);
+      box.textContent = "";
+      if (!rows.length) {
+        setText("gbSearchStatus",
+          "No Guppa user found for “" + q + "”. Try the start of their name.");
+        return;
+      }
+      setText("gbSearchStatus", rows.length +
+        (rows.length === 1 ? " person found." : " people found."));
+      rows.forEach(function (p) { box.appendChild(personRow(p)); });
+    }).catch(function (e) {
+      if (seq === searchSeq) setText("gbSearchStatus", "Search error: " + errText(e));
+    });
+  }
+
+  /* Country filter over rendered Recommend cards (client-side). */
+  function applyCountryFilter() {
+    var sel = $("gbCountryFilter"), feed = $("recommendFeed");
+    if (!sel || !feed) return;
+    var country = sel.value;
+    var cards = feed.querySelectorAll(".rec-card");
+    var visible = 0;
+    cards.forEach(function (card) {
+      var meta = card.querySelector(".rec-meta");
+      var text = meta ? meta.textContent : "";
+      var ok = !country || text.indexOf(country) === 0 ||
+        text.indexOf(country + " ·") !== -1;
+      card.classList.toggle("gb-filtered-out", !ok);
+      if (ok) visible++;
+    });
+    showNode($("gbCountryEmpty"), !!country && cards.length > 0 && visible === 0);
+  }
+
+  /* Room search + chips over rendered room cards (client-side). */
+  var roomFilter = "All";
+  function applyRoomFilter() {
+    var list = $("voiceRoomList");
+    if (!list) return;
+    var input = $("gbRoomSearch");
+    var q = input ? input.value.trim().toLowerCase() : "";
+    var cards = list.querySelectorAll(".voice-room-card");
+    var visible = 0;
+    cards.forEach(function (card) {
+      var title = card.querySelector("h4");
+      var host = card.querySelector(".voice-room-host");
+      var pills = Array.from(card.querySelectorAll(".voice-pill"))
+        .map(function (p) { return p.textContent.trim(); });
+      var hay = ((title ? title.textContent : "") + " " +
+        (host ? host.textContent : "")).toLowerCase();
+      var okSearch = !q || hay.indexOf(q) !== -1;
+      /* Urdu/English chips match the language pill; the rest match topic. */
+      var okChip = roomFilter === "All" || pills.indexOf(roomFilter) !== -1;
+      var ok = okSearch && okChip;
+      card.classList.toggle("gb-filtered-out", !ok);
+      if (ok) visible++;
+    });
+    showNode($("gbRoomFilterEmpty"),
+      cards.length > 0 && visible === 0 && (!!q || roomFilter !== "All"));
+  }
+
+  /* ================================================================== */
+  /* Profile cache: avatar/voice swap on Recommend + profile card.      */
+  /* app.js avatarInto() only accepts https photos, so data: photos     */
+  /* and voice intros are painted here after each render.               */
+  /* ================================================================== */
+  function profileForCard(card) {
+    if (card.dataset && card.dataset.uid && profileCache.has(card.dataset.uid)) {
+      return Object.assign({}, profileCache.get(card.dataset.uid),
+        { uid: card.dataset.uid });
+    }
+    var nameEl = card.querySelector(".rec-name");
+    var metaEl = card.querySelector(".rec-meta");
+    if (!nameEl) return null;
+    var name = nameEl.textContent, meta = metaEl ? metaEl.textContent : "";
+    var found = null;
+    profileCache.forEach(function (p, uid) {
+      if (found || !p || p.displayName !== name) return;
+      if (meta && p.country && meta.indexOf(p.country) !== 0) return;
+      found = Object.assign({}, p, { uid: uid });
+    });
+    return found;
+  }
+  function decorateRecommend() {
+    var feed = $("recommendFeed");
+    if (!feed) return;
+    feed.querySelectorAll(".rec-card").forEach(function (card) {
+      var p = profileForCard(card);
+      if (!p) return;
+      if (safePhotoSrc(p.photoURL) &&
+          String(p.photoURL).indexOf("data:image/") === 0) {
+        var av = card.querySelector(".rec-avatar");
+        if (av && !av.querySelector("img")) avatarInto(av, p.displayName, p.photoURL);
+      }
+      if (safeAudioSrc(p.voiceIntro) && !card.querySelector(".gb-voice-mini")) {
+        var actions = card.querySelector(".rec-actions");
+        if (actions) {
+          var vb = el("button", "gb-voice-mini", "▶ Voice");
+          vb.type = "button";
+          vb.dataset.gbPlayLabel = "▶ Voice";
+          vb.addEventListener("click", function () {
+            playVoiceIntro("rec:" + p.uid, p.voiceIntro, vb);
+          });
+          actions.appendChild(vb);
+        }
+      }
+    });
+    applyCountryFilter();
+  }
+  function viewingOwnProfile() {
+    var edit = $("profileEditCard");
+    return !!(edit && !edit.classList.contains("hidden"));
+  }
+  function viewedProfile() {
+    if (viewingOwnProfile()) return myProfile;
+    var nameEl = $("profileName");
+    if (!nameEl) return null;
+    var found = null;
+    profileCache.forEach(function (p, uid) {
+      if (!found && p && p.displayName === nameEl.textContent) {
+        found = Object.assign({}, p, { uid: uid });
+      }
+    });
+    return found;
+  }
+  function decorateProfileCard() {
+    var p = viewedProfile();
+    var card = document.querySelector("#profileSection .profile-card");
+    if (card) {
+      /* Only touch classes on real change: this runs from a
+         MutationObserver on #profileSection, so unconditional
+         remove/add would loop forever. */
+      var want = (p && COVERS.indexOf(p.cover) !== -1) ? "gb-cover-" + p.cover : "";
+      COVERS.forEach(function (c) {
+        var cls = "gb-cover-" + c;
+        if (cls !== want && card.classList.contains(cls)) card.classList.remove(cls);
+      });
+      if (want && !card.classList.contains(want)) card.classList.add(want);
+    }
+    var av = $("profileAvatar");
+    if (p && av && safePhotoSrc(p.photoURL) &&
+        String(p.photoURL).indexOf("data:image/") === 0 && !av.querySelector("img")) {
+      avatarInto(av, p.displayName, p.photoURL);
+    }
+    var play = $("gbVoicePlayBtn");
+    if (play) {
+      var has = !!(p && safeAudioSrc(p.voiceIntro));
+      showNode(play, has);
+      if (has) {
+        play.dataset.gbPlayLabel = "▶ Voice intro";
+        play.onclick = function () {
+          playVoiceIntro("profile:" + (p.uid || "me"), p.voiceIntro, play);
+        };
+      }
+    }
+    /* Own-only cards hide when viewing someone else (mirrors walletCard). */
+    var own = viewingOwnProfile();
+    ["gbPhotoCard", "gbSpinCard", "gbFamiliesCard"].forEach(function (id) {
+      var n = $(id);
+      if (n) showNode(n, own);
+    });
+    if (myProfile) {
+      var ownPlay = $("gbVoiceOwnPlayBtn");
+      if (ownPlay) {
+        showNode(ownPlay, !!safeAudioSrc(myProfile.voiceIntro));
+        ownPlay.dataset.gbPlayLabel = "▶ Play mine";
+        ownPlay.onclick = function () {
+          playVoiceIntro("mine", myProfile.voiceIntro, ownPlay);
+        };
+      }
+      document.querySelectorAll("[data-gb-cover]").forEach(function (b) {
+        b.classList.toggle("gb-cover-selected",
+          b.getAttribute("data-gb-cover") === myProfile.cover);
+      });
+      /* Keep the old https Photo URL field from wiping an uploaded photo:
+         fillProfileForm copies the dataURL into it, which the old save
+         then rejects. Clear it and guard the save below. */
+      var pfPhoto = $("pfPhoto");
+      if (pfPhoto && String(myProfile.photoURL || "").indexOf("data:image/") === 0 &&
+          pfPhoto.value.indexOf("data:image/") === 0) {
+        pfPhoto.value = "";
+        pfPhoto.placeholder = "Uploaded photo saved — paste https URL only to replace it";
+      }
+    }
+  }
+  /* If an uploaded data: photo exists and the URL field is empty, the
+     v100 save would overwrite photoURL with "". Intercept that one case
+     and save the same fields preserving the uploaded photo. */
+  function guardProfileSave() {
+    var btn = $("pfSaveBtn");
+    if (!btn || btn.dataset.gbGuarded) return;
+    btn.dataset.gbGuarded = "1";
+    btn.addEventListener("click", function (ev) {
+      if (!user || !db || !myProfile) return;
+      if (String(myProfile.photoURL || "").indexOf("data:image/") !== 0) return;
+      var pfPhoto = $("pfPhoto");
+      if (pfPhoto && pfPhoto.value.trim()) return; /* user pasted a URL: old flow */
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      var name = ($("pfName").value || "").trim().slice(0, 40);
+      if (!name) { setText("profileStatus", "Display name cannot be empty."); return; }
+      btn.disabled = true;
+      db.collection("publicProfiles").doc(user.uid).update({
+        displayName: name,
+        country: $("pfCountry").value,
+        language: $("pfLanguage").value,
+        bio: ($("pfBio").value || "").trim().slice(0, 160),
+        photoURL: myProfile.photoURL,
+        updatedAt: serverTs()
+      }).then(function () {
+        setText("profileStatus", "Profile saved.");
+      }).catch(function (e) {
+        setText("profileStatus", "Save error: " + errText(e));
+      }).then(function () { btn.disabled = false; });
+    }, true);
+  }
+
+  /* ================================================================== */
+  /* 5. Photo upload / cover / voice intro                              */
+  /* ================================================================== */
+  function photoStatus(t) { setText("gbPhotoStatus", t); }
+  function saveProfileFields(fields, okText) {
+    if (!user || !db) { photoStatus("Sign in first."); return Promise.resolve(false); }
+    fields.updatedAt = serverTs();
+    return db.collection("publicProfiles").doc(user.uid).update(fields)
+      .then(function () { photoStatus(okText); return true; })
+      .catch(function (e) {
+        photoStatus(isPermissionError(e)
+          ? "Save refused by Firestore rules — the v101 rules update (photoURL/cover/voiceIntro) must be published first. Nothing was saved."
+          : "Save error: " + errText(e));
+        return false;
+      });
+  }
+  function drawResized(source, width, height) {
+    var scale = Math.min(1, 400 / Math.max(width, height));
+    var canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    var qualities = [0.82, 0.72, 0.6, 0.5, 0.42];
+    for (var i = 0; i < qualities.length; i++) {
+      var url = canvas.toDataURL("image/jpeg", qualities[i]);
+      if (url.length <= MEDIA_CAP) return url;
+    }
+    return canvas.toDataURL("image/jpeg", 0.35);
+  }
+  function handlePhotoFile(file) {
+    if (!file) return;
+    if (file.type && file.type.indexOf("image/") !== 0) {
+      photoStatus("Please choose an image file.");
+      return;
+    }
+    photoStatus("Preparing photo (max 400px)…");
+    var finish = function (dataUrl) {
+      if (!dataUrl || dataUrl.length > MEDIA_CAP) {
+        photoStatus("Photo is too large even after resizing. Please choose a simpler photo.");
+        return;
+      }
+      saveProfileFields({ photoURL: dataUrl }, "Profile photo saved. ✓")
+        .then(function (ok) {
+          if (ok) {
+            var av = $("profileAvatar");
+            if (av) avatarInto(av, myProfile && myProfile.displayName, dataUrl);
+          }
+        });
+    };
+    var fail = function () { photoStatus("Could not read that photo. Please try another image."); };
+    var viaImg = function () {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        try { finish(drawResized(img, img.naturalWidth, img.naturalHeight)); }
+        catch (_) { fail(); }
+        URL.revokeObjectURL(url);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); fail(); };
+      img.src = url;
+    };
+    if (window.createImageBitmap) {
+      createImageBitmap(file).then(function (bitmap) {
+        try { finish(drawResized(bitmap, bitmap.width, bitmap.height)); }
+        catch (_) { fail(); }
+        if (bitmap.close) bitmap.close();
+      }).catch(viaImg);
+    } else viaImg();
+  }
+
+  var introRecorder = null, introChunks = [], introStream = null,
+      introTimer = null, introStartedAt = 0;
+  function stopIntroTracks() {
+    if (introStream) { introStream.getTracks().forEach(function (t) { t.stop(); }); introStream = null; }
+    if (introTimer) { clearInterval(introTimer); introTimer = null; }
+  }
+  function setRecordBtn(recording, secsLeft) {
+    var btn = $("gbVoiceRecordBtn");
+    if (!btn) return;
+    btn.classList.toggle("gb-recording", !!recording);
+    btn.textContent = recording
+      ? "⏹ Stop recording (" + secsLeft + "s left)"
+      : "🎤 Record voice intro (15s)";
+  }
+  function finishIntroRecording() {
+    var secs = Math.max(1, Math.min(15, Math.round((Date.now() - introStartedAt) / 1000)));
+    var type = (introRecorder && introRecorder.mimeType) || "audio/webm";
+    var blob = new Blob(introChunks, { type: type });
+    introRecorder = null; introChunks = [];
+    stopIntroTracks(); setRecordBtn(false);
+    if (!blob.size) { photoStatus("No voice was recorded. Please try again."); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var dataUrl = String(reader.result || "");
+      if (dataUrl.length > MEDIA_CAP) {
+        photoStatus("Voice intro is too large (limit about 380 KB). Please record a shorter intro.");
+        return;
+      }
+      saveProfileFields(
+        { voiceIntro: dataUrl, voiceIntroSecs: secs },
+        "Voice intro saved (" + secs + "s). ✓ People can play it on your profile.");
+    };
+    reader.onerror = function () { photoStatus("Could not save that voice intro. Please try again."); };
+    reader.readAsDataURL(blob);
+  }
+  function toggleIntroRecording() {
+    if (introRecorder && introRecorder.state === "recording") {
+      try { introRecorder.stop(); } catch (_) { /* onstop finishes */ }
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia ||
+        typeof MediaRecorder === "undefined") {
+      photoStatus("Voice recording is not supported in this browser. Try Chrome on Android.");
+      return;
+    }
+    photoStatus("Asking for microphone permission…");
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      introStream = stream; introChunks = [];
+      var mime = "";
+      ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]
+        .some(function (m) {
+          if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) {
+            mime = m; return true;
+          }
+          return false;
+        });
+      try {
+        introRecorder = mime
+          ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 24000 })
+          : new MediaRecorder(stream);
+      } catch (_) { introRecorder = new MediaRecorder(stream); }
+      introRecorder.ondataavailable = function (ev) {
+        if (ev.data && ev.data.size) introChunks.push(ev.data);
+      };
+      introRecorder.onstop = finishIntroRecording;
+      introRecorder.onerror = function () {
+        introRecorder = null; introChunks = [];
+        stopIntroTracks(); setRecordBtn(false);
+        photoStatus("Recording failed. Please try again.");
+      };
+      introStartedAt = Date.now();
+      introRecorder.start();
+      setRecordBtn(true, 15);
+      photoStatus("Recording… say hello! Tap Stop when finished (max 15 seconds).");
+      introTimer = setInterval(function () {
+        var left = Math.max(0, 15 - Math.floor((Date.now() - introStartedAt) / 1000));
+        setRecordBtn(true, left);
+        if (left <= 0 && introRecorder && introRecorder.state === "recording") {
+          try { introRecorder.stop(); } catch (_) { /* ignore */ }
+        }
+      }, 250);
+    }).catch(function () {
+      setRecordBtn(false);
+      photoStatus("Microphone permission was not given, so no voice intro was recorded.");
+    });
+  }
+
+  /* ================================================================== */
+  /* 6a. Events — daily 9 PM PKT + weekly top host from real gifts      */
+  /* ================================================================== */
+  function renderDailyEvent() {
+    /* PKT is UTC+5 year-round. Next 21:00 PKT from now. */
+    var now = new Date();
+    var pktNow = new Date(now.getTime() + 5 * 60 * 60 * 1000);
+    var target = Date.UTC(pktNow.getUTCFullYear(), pktNow.getUTCMonth(),
+      pktNow.getUTCDate(), 21, 0, 0) - 5 * 60 * 60 * 1000;
+    var when = "today";
+    if (target <= now.getTime()) { target += 24 * 60 * 60 * 1000; when = "tomorrow"; }
+    var mins = Math.round((target - now.getTime()) / 60000);
+    var h = Math.floor(mins / 60), m = mins % 60;
+    var inText = h > 0 ? ("in " + h + "h " + m + "m") : ("in " + m + "m");
+    setText("gbEventDailyText",
+      "Every day 9:00 PM PKT in Chatroom voice rooms. Next one " + when +
+      " 9:00 PM PKT (" + inText + ").");
+  }
+  function loadWeeklyTopHost() {
+    if (!db || !user) {
+      setText("gbEventTopHost", "Sign in to see this week's real top host.");
+      return;
+    }
+    var since;
+    try {
+      since = firebase.firestore.Timestamp.fromMillis(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    } catch (_) { since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000); }
+    db.collection("giftEvents").where("createdAt", ">=", since)
+      .orderBy("createdAt", "desc").limit(300).get()
+      .then(function (snap) {
+        var byUid = new Map();
+        snap.forEach(function (doc) {
+          var d = doc.data() || {};
+          if (!d.receiverUid) return;
+          var cur = byUid.get(d.receiverUid) ||
+            { name: d.receiverName || "Host", coins: 0 };
+          cur.name = d.receiverName || cur.name;
+          cur.coins += Number(d.coins) || 0;
+          byUid.set(d.receiverUid, cur);
+        });
+        var rows = Array.from(byUid.values()).sort(function (a, b) {
+          return b.coins - a.coins;
+        });
+        if (!rows.length) {
+          setText("gbEventTopHost",
+            "No gifts yet this week. Host a room in Chatroom and be the first top host.");
+        } else {
+          setText("gbEventTopHost", rows[0].name + " — " + rows[0].coins +
+            " free-coin gifts received in the last 7 days (real gifts only).");
+        }
+      })
+      .catch(function () {
+        setText("gbEventTopHost",
+          "See the Weekly top hosts leaderboard in Chatroom.");
+      });
+  }
+  function goChatroom() {
+    var nav = document.querySelector('[data-nav="voice"]');
+    if (nav) { nav.click(); return; }
+    var tab = $("tabVoiceBtn");
+    if (tab) tab.click();
+  }
+
+  /* ================================================================== */
+  /* 6b. Lucky spin — once/day, wallet transaction like daily tasks.    */
+  /* Prize is picked client-side (beta-grade, same trust level as the   */
+  /* daily-task claim); rules cap the delta to 1/2/5/10 and the         */
+  /* spinClaims date key stops an honest client spinning twice.         */
+  /* ================================================================== */
+  var SPIN_SEGMENTS = [1, 2, 5, 10, 2, 1, 5, 2]; /* wheel order, 45deg each */
+  var spinBusy = false, wheelDeg = 0;
+  function pickSpinPrize() {
+    var r = Math.random();
+    if (r < 0.40) return 1;
+    if (r < 0.75) return 2;
+    if (r < 0.95) return 5;
+    return 10;
+  }
+  function spinLocalKey() {
+    return user ? "guppa-spin-" + user.uid + "-" + todayPKT() : "";
+  }
+  function renderSpinState(claimedPrize) {
+    var btn = $("gbSpinBtn");
+    var local = "";
+    try { local = spinLocalKey() ? localStorage.getItem(spinLocalKey()) : ""; }
+    catch (_) { local = ""; }
+    var claimed = claimedPrize || (local ? Number(local) : 0);
+    if (btn) {
+      btn.disabled = !!claimed || spinBusy || !user;
+      btn.textContent = claimed
+        ? "Spun today ✓ +" + claimed + " free coins"
+        : "Spin free";
+    }
+    if (claimed && !$("gbSpinStatus").textContent) {
+      setText("gbSpinStatus",
+        "You already spun today (+" + claimed + " free coins). Come back tomorrow!");
+    }
+  }
+  function animateWheel(prize) {
+    var wheel = $("gbWheel");
+    if (!wheel) return;
+    var idxs = SPIN_SEGMENTS.map(function (v, i) { return v === prize ? i : -1; })
+      .filter(function (i) { return i >= 0; });
+    var idx = idxs[Math.floor(Math.random() * idxs.length)];
+    /* Pointer is at top; segment idx centre sits at idx*45deg clockwise. */
+    var target = 360 * 5 + (360 - idx * 45);
+    wheelDeg = wheelDeg - (wheelDeg % 360) + target;
+    wheel.style.transform = "rotate(" + wheelDeg + "deg)";
+  }
+  function runSpin() {
+    if (!user || !db || spinBusy) return;
+    var today = todayPKT();
+    var prize = pickSpinPrize();
+    spinBusy = true;
+    renderSpinState(0);
+    setText("gbSpinStatus", "Spinning…");
+    var walletRef = db.collection("wallets").doc(user.uid);
+    db.runTransaction(function (tx) {
+      return tx.get(walletRef).then(function (snap) {
+        if (!snap.exists) {
+          throw new Error("Wallet not ready yet. Open Me → My wallet once, then spin.");
+        }
+        var w = snap.data() || {};
+        var claims = (w.spinClaims && typeof w.spinClaims === "object")
+          ? w.spinClaims : {};
+        if (claims[today]) return { claimed: false, prize: Number(claims[today]) || 0 };
+        var next = {};
+        Object.keys(claims).forEach(function (k) { next[k] = claims[k]; });
+        next[today] = prize;
+        tx.update(walletRef, {
+          coins: (Number(w.coins) || 0) + prize,
+          spinClaims: next,
+          updatedAt: serverTs()
+        });
+        tx.set(walletRef.collection("ledger").doc("spin_" + today), {
+          delta: prize, currency: "coins", reason: "lucky-spin",
+          giftId: "", otherUid: "", createdAt: serverTs()
+        });
+        return { claimed: true, prize: prize };
+      });
+    }).then(function (res) {
+      try { localStorage.setItem(spinLocalKey(), String(res.prize)); } catch (_) {}
+      if (res.claimed) {
+        animateWheel(res.prize);
+        setText("gbSpinStatus",
+          "🎉 You won +" + res.prize + " free coins! Added to your wallet.");
+      } else {
+        setText("gbSpinStatus",
+          "You already spun today (+" + res.prize + " free coins). Come back tomorrow!");
+      }
+      spinBusy = false;
+      renderSpinState(res.prize);
+    }).catch(function (e) {
+      spinBusy = false;
+      setText("gbSpinStatus", isPermissionError(e)
+        ? "Spin refused by Firestore rules — the v101 rules update (lucky-spin) must be published first. No coins were added."
+        : "Spin error: " + errText(e));
+      renderSpinState(0);
+    });
+  }
+  function checkSpinClaimed() {
+    if (!user || !db) { renderSpinState(0); return; }
+    db.collection("wallets").doc(user.uid).get().then(function (snap) {
+      var w = snap.exists ? (snap.data() || {}) : {};
+      var claims = (w.spinClaims && typeof w.spinClaims === "object")
+        ? w.spinClaims : {};
+      renderSpinState(Number(claims[todayPKT()]) || 0);
+    }).catch(function () { renderSpinState(0); });
+  }
+
+  /* ================================================================== */
+  /* 6c. Families — families/{id} {name, ownerUid, members[],          */
+  /* createdAt}. Names resolved from real publicProfiles.               */
+  /* ================================================================== */
+  var families = [], familiesUnsub = null, openFamilyId = null, familyBusy = false;
+  function familiesStatus(t) { setText("gbFamiliesStatus", t); }
+  function myName() {
+    return (myProfile && myProfile.displayName) ||
+      (user && user.displayName) || "Guppa user";
+  }
+  function renderFamilyList() {
+    var box = $("gbFamilyList");
+    if (!box) return;
+    var q = (($("gbFamilySearch") || {}).value || "").trim().toLowerCase();
+    box.textContent = "";
+    var rows = families.filter(function (f) {
+      return !q || String(f.data.name || "").toLowerCase().indexOf(q) !== -1;
+    });
+    if (!families.length) {
+      box.appendChild(el("p", "gb-empty",
+        "No families yet. Create the first family above."));
+      return;
+    }
+    if (!rows.length) {
+      box.appendChild(el("p", "gb-empty", "No family matches this search."));
+      return;
+    }
+    rows.forEach(function (f) {
+      var members = Array.isArray(f.data.members) ? f.data.members : [];
+      var row = el("button", "gb-family-row");
+      row.type = "button";
+      var main = el("span", "gb-family-main");
+      main.appendChild(el("span", "gb-family-name", f.data.name || "Family"));
+      main.appendChild(el("span", "gb-family-meta",
+        members.length + (members.length === 1 ? " member" : " members")));
+      row.appendChild(main);
+      if (user && members.indexOf(user.uid) !== -1) {
+        row.appendChild(el("span", "gb-family-badge",
+          f.data.ownerUid === user.uid ? "Owner" : "Joined ✓"));
+      }
+      row.addEventListener("click", function () { openFamily(f.id); });
+      box.appendChild(row);
+    });
+  }
+  function startFamilies() {
+    if (!db || !user || familiesUnsub) return;
+    familiesUnsub = db.collection("families")
+      .orderBy("createdAt", "desc").limit(50)
+      .onSnapshot(function (snap) {
+        families = snap.docs.map(function (d) {
+          return { id: d.id, data: d.data() || {} };
+        });
+        renderFamilyList();
+        if (openFamilyId) renderFamilyPage();
+      }, function (e) {
+        familiesStatus(isPermissionError(e)
+          ? "Families need the v101 rules update (families collection) published first."
+          : "Families error: " + errText(e));
+      });
+    unsubs.push(function () {
+      if (familiesUnsub) { familiesUnsub(); familiesUnsub = null; }
+    });
+  }
+  function createFamily() {
+    if (!user || !db || familyBusy) return;
+    var input = $("gbFamilyName");
+    var name = (input.value || "").trim().slice(0, 40);
+    if (name.length < 3) {
+      familiesStatus("Family name must be at least 3 characters.");
+      return;
+    }
+    familyBusy = true;
+    familiesStatus("Creating family…");
+    db.collection("families").add({
+      name: name,
+      ownerUid: user.uid,
+      members: [user.uid],
+      createdAt: serverTs()
+    }).then(function (ref) {
+      input.value = "";
+      familiesStatus("Family created. ✓");
+      openFamily(ref.id);
+    }).catch(function (e) {
+      familiesStatus(isPermissionError(e)
+        ? "Create refused by Firestore rules — the v101 rules update (families) must be published first."
+        : "Create error: " + errText(e));
+    }).then(function () { familyBusy = false; });
+  }
+  function openFamily(id) {
+    openFamilyId = id;
+    showNode($("gbFamilyPage"), true);
+    renderFamilyPage();
+    var page = $("gbFamilyPage");
+    if (page && page.scrollIntoView) page.scrollIntoView({ block: "nearest" });
+  }
+  function renderFamilyPage() {
+    var f = families.filter(function (x) { return x.id === openFamilyId; })[0];
+    var page = $("gbFamilyPage");
+    if (!page) return;
+    if (!f) {
+      /* Just created: snapshot may not have arrived yet. */
+      setText("gbFamilyPageName", "Family");
+      setText("gbFamilyPageMeta", "Loading…");
+      return;
+    }
+    var members = Array.isArray(f.data.members) ? f.data.members : [];
+    var isMember = !!(user && members.indexOf(user.uid) !== -1);
+    var isOwner = !!(user && f.data.ownerUid === user.uid);
+    setText("gbFamilyPageName", f.data.name || "Family");
+    setText("gbFamilyPageMeta",
+      members.length + (members.length === 1 ? " member" : " members") +
+      (isOwner ? " · You are the owner" : ""));
+    showNode($("gbFamilyJoinBtn"), !isMember);
+    showNode($("gbFamilyLeaveBtn"), isMember && !isOwner);
+    showNode($("gbFamilyDeleteBtn"), isOwner);
+    var box = $("gbFamilyMembers");
+    box.textContent = "";
+    members.slice(0, 50).forEach(function (uid) {
+      var row = el("div", "gb-member-row");
+      var av = el("span", "gb-member-avatar", "?");
+      var nameEl = el("span", "gb-member-name", "Loading…");
+      row.appendChild(av); row.appendChild(nameEl);
+      if (uid === f.data.ownerUid) row.appendChild(el("span", "gb-family-badge", "Owner"));
+      box.appendChild(row);
+      var cached = profileCache.get(uid);
+      var fill = function (p) {
+        var name = (p && p.displayName) || "Guppa user";
+        nameEl.textContent = name + (user && uid === user.uid ? " (you)" : "");
+        avatarInto(av, name, p && p.photoURL);
+      };
+      if (cached) fill(cached);
+      else if (db) {
+        db.collection("publicProfiles").doc(uid).get()
+          .then(function (snap) { fill(snap.exists ? snap.data() : null); })
+          .catch(function () { fill(null); });
+      } else fill(null);
+    });
+    if (members.length > 50) {
+      box.appendChild(el("p", "gb-note",
+        "Showing first 50 of " + members.length + " members."));
+    }
+  }
+  function joinFamily() {
+    if (!user || !db || !openFamilyId || familyBusy) return;
+    var ref = db.collection("families").doc(openFamilyId);
+    familyBusy = true;
+    db.runTransaction(function (tx) {
+      return tx.get(ref).then(function (snap) {
+        if (!snap.exists) throw new Error("This family no longer exists.");
+        var members = Array.isArray(snap.data().members) ? snap.data().members : [];
+        if (members.indexOf(user.uid) !== -1) return false;
+        if (members.length >= 100) throw new Error("This family is full (100 members).");
+        tx.update(ref, {
+          members: firebase.firestore.FieldValue.arrayUnion(user.uid)
+        });
+        return true;
+      });
+    }).then(function (joined) {
+      familiesStatus(joined ? "You joined the family. ✓" : "You are already a member.");
+    }).catch(function (e) {
+      familiesStatus(isPermissionError(e)
+        ? "Join refused by Firestore rules — the v101 rules update (families) must be published first."
+        : "Join error: " + errText(e));
+    }).then(function () { familyBusy = false; });
+  }
+  function leaveFamily() {
+    if (!user || !db || !openFamilyId || familyBusy) return;
+    familyBusy = true;
+    db.collection("families").doc(openFamilyId).update({
+      members: firebase.firestore.FieldValue.arrayRemove(user.uid)
+    }).then(function () {
+      familiesStatus("You left the family.");
+    }).catch(function (e) {
+      familiesStatus("Leave error: " + errText(e));
+    }).then(function () { familyBusy = false; });
+  }
+  function deleteFamily() {
+    if (!user || !db || !openFamilyId || familyBusy) return;
+    if (!window.confirm("Delete this family for everyone? This cannot be undone.")) return;
+    familyBusy = true;
+    var id = openFamilyId;
+    db.collection("families").doc(id).delete().then(function () {
+      openFamilyId = null;
+      showNode($("gbFamilyPage"), false);
+      familiesStatus("Family deleted.");
+    }).catch(function (e) {
+      familiesStatus("Delete error: " + errText(e));
+    }).then(function () { familyBusy = false; });
+  }
+
+  /* ================================================================== */
+  /* 7. Live captions + phrase translation (own mic, no external API).  */
+  /* Dictionary: [English, Roman Urdu, Urdu script]. Matching is exact  */
+  /* or contains on normalised text, longest phrase first.              */
+  /* ================================================================== */
+  var PHRASES = [
+    ["assalamualaikum", "assalamualaikum", "السلام علیکم"],
+    ["hello", "salam", "سلام"],
+    ["how are you", "aap kaisay hain", "آپ کیسے ہیں"],
+    ["i am fine", "main theek hoon", "میں ٹھیک ہوں"],
+    ["thank you very much", "bohat shukriya", "بہت شکریہ"],
+    ["thank you", "shukriya", "شکریہ"],
+    ["please", "baraye meharbani", "برائے مہربانی"],
+    ["sorry", "maaf kijiye", "معاف کیجیے"],
+    ["yes", "ji haan", "جی ہاں"],
+    ["no", "nahi", "نہیں"],
+    ["what is your name", "aap ka naam kya hai", "آپ کا نام کیا ہے"],
+    ["my name is", "mera naam hai", "میرا نام ہے"],
+    ["where are you from", "aap kahan se hain", "آپ کہاں سے ہیں"],
+    ["i am from pakistan", "main pakistan se hoon", "میں پاکستان سے ہوں"],
+    ["nice to meet you", "aap se mil kar khushi hui", "آپ سے مل کر خوشی ہوئی"],
+    ["good morning", "subah bakhair", "صبح بخیر"],
+    ["good night", "shab bakhair", "شب بخیر"],
+    ["welcome", "khush aamdeed", "خوش آمدید"],
+    ["lets start", "chaliye shuru karte hain", "چلیے شروع کرتے ہیں"],
+    ["speak slowly", "aahista boliye", "آہستہ بولیے"],
+    ["i dont understand", "mujhe samajh nahi aaya", "مجھے سمجھ نہیں آیا"],
+    ["say it again", "phir se kahiye", "پھر سے کہیے"],
+    ["can you hear me", "kya aap mujhe sun sakte hain", "کیا آپ مجھے سن سکتے ہیں"],
+    ["your voice is clear", "aap ki awaaz saaf hai", "آپ کی آواز صاف ہے"],
+    ["wait a minute", "ek minute rukiye", "ایک منٹ رکیے"],
+    ["i will be back", "main wapas aaonga", "میں واپس آؤں گا"],
+    ["who is next", "agla kaun hai", "اگلا کون ہے"],
+    ["take a seat", "seat par baithiye", "سیٹ پر بیٹھیے"],
+    ["mute your mic", "apna mic band kijiye", "اپنا مائیک بند کیجیے"],
+    ["unmute your mic", "apna mic kholiye", "اپنا مائیک کھولیے"],
+    ["great singing", "bohat acha gaya", "بہت اچھا گایا"],
+    ["beautiful voice", "khoobsurat awaaz", "خوبصورت آواز"],
+    ["well done", "shabash", "شاباش"],
+    ["congratulations", "mubarak ho", "مبارک ہو"],
+    ["good luck", "neik tamannayein", "نیک تمنائیں"],
+    ["happy birthday", "saalgirah mubarak", "سالگرہ مبارک"],
+    ["eid mubarak", "eid mubarak", "عید مبارک"],
+    ["ramadan mubarak", "ramadan mubarak", "رمضان مبارک"],
+    ["allah hafiz", "allah hafiz", "اللہ حافظ"],
+    ["goodbye", "khuda hafiz", "خدا حافظ"],
+    ["see you tomorrow", "kal milte hain", "کل ملتے ہیں"],
+    ["join my room", "mere room mein aaiye", "میرے روم میں آئیے"],
+    ["follow me", "mujhe follow kijiye", "مجھے فالو کیجیے"],
+    ["send a gift", "gift bhejiye", "گفٹ بھیجیے"],
+    ["thank you for the gift", "gift ke liye shukriya", "گفٹ کے لیے شکریہ"],
+    ["i love this room", "mujhe ye room bohat pasand hai", "مجھے یہ روم بہت پسند ہے"],
+    ["lets practice english", "chaliye english practice karte hain", "چلیے انگریزی پریکٹس کرتے ہیں"],
+    ["speak in urdu", "urdu mein boliye", "اردو میں بولیے"],
+    ["what does this mean", "is ka matlab kya hai", "اس کا مطلب کیا ہے"],
+    ["very good", "bohat acha", "بہت اچھا"],
+    ["amazing", "zabardast", "زبردست"],
+    ["funny", "mazahiya", "مزاحیہ"],
+    ["i agree", "main mutafiq hoon", "میں متفق ہوں"],
+    ["i disagree", "main mutafiq nahi hoon", "میں متفق نہیں ہوں"],
+    ["where do you live", "aap kahan rehte hain", "آپ کہاں رہتے ہیں"],
+    ["how old are you", "aap ki umar kya hai", "آپ کی عمر کیا ہے"],
+    ["i am happy", "main khush hoon", "میں خوش ہوں"],
+    ["dont worry", "fikar na karein", "فکر نہ کریں"],
+    ["be careful", "ehtiyat kijiye", "احتیاط کیجیے"],
+    ["god bless you", "allah aap ko salamat rakhe", "اللہ آپ کو سلامت رکھے"]
+  ];
+  function normaliseCaption(s) {
+    return String(s || "").toLowerCase()
+      .replace(/['’]/g, "")
+      .replace(/[.,!?;:"()\-–—]/g, " ")
+      .replace(/\s+/g, " ").trim();
+  }
+  /* Returns the translation string, or "" when no phrase matches.
+     lang "ur-PK": Urdu/Roman input -> English. "en-US": English -> Urdu. */
+  function translateCaption(text, lang) {
+    var norm = " " + normaliseCaption(text) + " ";
+    if (norm.trim().length < 2) return "";
+    var best = null, bestLen = 0;
+    PHRASES.forEach(function (row) {
+      var keys = lang === "en-US" ? [row[0]] : [row[1], row[2], row[0]];
+      keys.forEach(function (key) {
+        var k = normaliseCaption(key);
+        if (!k) return;
+        /* Urdu script has no case/padding issues; contains is enough.
+           Latin keys need word boundaries so "no" != "note". */
+        var hit = /[؀-ۿ]/.test(k)
+          ? norm.indexOf(k) !== -1
+          : norm.indexOf(" " + k + " ") !== -1;
+        if (hit && k.length > bestLen) { best = row; bestLen = k.length; }
+      });
+    });
+    if (!best) return "";
+    if (lang === "en-US") {
+      return best[1] === best[0] ? "" : best[1] + " · " + best[2];
+    }
+    /* Urdu input: show English unless the matched phrase is identical. */
+    return best[0] === best[1] ? "" : best[0];
+  }
+
+  var recognition = null, captionsOn = false, captionRestarts = 0;
+  function captionSupported() {
+    return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  }
+  function setCaptionUi() {
+    var btn = $("gbCaptionToggle");
+    if (btn) {
+      btn.textContent = captionsOn ? "💬 Captions: On" : "💬 Captions: Off";
+      btn.setAttribute("aria-pressed", String(captionsOn));
+      btn.classList.toggle("primary", captionsOn);
+    }
+    showNode($("gbCaptionOverlay"), captionsOn);
+  }
+  function stopCaptions(message) {
+    captionsOn = false;
+    if (recognition) {
+      recognition.onresult = recognition.onerror = recognition.onend = null;
+      try { recognition.stop(); } catch (_) { /* already stopped */ }
+      recognition = null;
+    }
+    setCaptionUi();
+    if (message) setText("gbCaptionNote", message);
+  }
+  function startCaptions() {
+    if (!captionSupported()) {
+      setText("gbCaptionNote",
+        "Live captions are not supported in this browser. Try Chrome on Android or desktop.");
+      return;
+    }
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var langSel = $("gbCaptionLang");
+    var lang = langSel ? langSel.value : "ur-PK";
+    recognition = new SR();
+    recognition.lang = lang;
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.onresult = function (ev) {
+      captionRestarts = 0;
+      var interim = "", finalText = "";
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        var t = ev.results[i][0].transcript;
+        if (ev.results[i].isFinal) finalText += t;
+        else interim += t;
+      }
+      var shown = (finalText || interim).trim();
+      if (!shown) return;
+      setText("gbCaptionText", shown);
+      var tr = translateCaption(shown, lang);
+      setText("gbCaptionTranslation", tr ? "🌐 " + tr : "");
+    };
+    recognition.onerror = function (ev) {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+        stopCaptions("Microphone permission was not given, so captions are off.");
+      } else if (ev.error === "language-not-supported") {
+        stopCaptions("This browser does not support captions in the selected language.");
+      }
+      /* no-speech / network: onend restarts while toggle stays on. */
+    };
+    recognition.onend = function () {
+      if (!captionsOn) return;
+      if (++captionRestarts > 20) {
+        stopCaptions("Captions stopped (no speech heard). Tap Captions to start again.");
+        return;
+      }
+      try { recognition.start(); } catch (_) { /* restart race; next toggle fixes */ }
+    };
+    captionsOn = true;
+    captionRestarts = 0;
+    setText("gbCaptionText", "Listening… speak now.");
+    setText("gbCaptionTranslation", "");
+    setText("gbCaptionNote",
+      "Captions your own voice only (" + lang + "). Common phrases are translated automatically.");
+    setCaptionUi();
+    try { recognition.start(); }
+    catch (_) { stopCaptions("Captions could not start. Tap Captions to try again."); }
+  }
+
+  /* ================================================================== */
+  /* Wiring + lifecycle                                                 */
+  /* ================================================================== */
+  function bindOnce() {
+    ensureUi();
+    var search = $("gbSearchInput");
+    if (search && !search.dataset.gbBound) {
+      search.dataset.gbBound = "1";
+      search.addEventListener("input", function () {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () { runPeopleSearch(search.value); }, 350);
+      });
+    }
+    var country = $("gbCountryFilter");
+    if (country && !country.dataset.gbBound) {
+      country.dataset.gbBound = "1";
+      country.addEventListener("change", applyCountryFilter);
+    }
+    var roomSearch = $("gbRoomSearch");
+    if (roomSearch && !roomSearch.dataset.gbBound) {
+      roomSearch.dataset.gbBound = "1";
+      roomSearch.addEventListener("input", applyRoomFilter);
+    }
+    document.querySelectorAll("[data-gb-room-filter]").forEach(function (chip) {
+      if (chip.dataset.gbBound) return;
+      chip.dataset.gbBound = "1";
+      chip.addEventListener("click", function () {
+        roomFilter = chip.getAttribute("data-gb-room-filter") || "All";
+        document.querySelectorAll("[data-gb-room-filter]").forEach(function (c) {
+          c.classList.toggle("active", c === chip);
+        });
+        applyRoomFilter();
+      });
+    });
+    var joinBtn = $("gbEventJoinBtn");
+    if (joinBtn && !joinBtn.dataset.gbBound) {
+      joinBtn.dataset.gbBound = "1";
+      joinBtn.addEventListener("click", goChatroom);
+    }
+    var boardBtn = $("gbEventBoardBtn");
+    if (boardBtn && !boardBtn.dataset.gbBound) {
+      boardBtn.dataset.gbBound = "1";
+      boardBtn.addEventListener("click", function () {
+        goChatroom();
+        setTimeout(function () {
+          var b = $("weeklyGiftBoard");
+          if (b && b.scrollIntoView) b.scrollIntoView({ block: "center" });
+        }, 350);
+      });
+    }
+    var photo = $("gbPhotoFile");
+    if (photo && !photo.dataset.gbBound) {
+      photo.dataset.gbBound = "1";
+      photo.addEventListener("change", function () {
+        handlePhotoFile(photo.files && photo.files[0]);
+        photo.value = "";
+      });
+    }
+    document.querySelectorAll("[data-gb-cover]").forEach(function (b) {
+      if (b.dataset.gbBound) return;
+      b.dataset.gbBound = "1";
+      b.addEventListener("click", function () {
+        var cover = b.getAttribute("data-gb-cover");
+        if (COVERS.indexOf(cover) === -1) return;
+        saveProfileFields({ cover: cover }, "Cover saved. ✓");
+      });
+    });
+    var recBtn = $("gbVoiceRecordBtn");
+    if (recBtn && !recBtn.dataset.gbBound) {
+      recBtn.dataset.gbBound = "1";
+      recBtn.addEventListener("click", toggleIntroRecording);
+    }
+    var spinBtn = $("gbSpinBtn");
+    if (spinBtn && !spinBtn.dataset.gbBound) {
+      spinBtn.dataset.gbBound = "1";
+      spinBtn.addEventListener("click", runSpin);
+    }
+    var famCreate = $("gbFamilyCreateBtn");
+    if (famCreate && !famCreate.dataset.gbBound) {
+      famCreate.dataset.gbBound = "1";
+      famCreate.addEventListener("click", createFamily);
+    }
+    var famSearch = $("gbFamilySearch");
+    if (famSearch && !famSearch.dataset.gbBound) {
+      famSearch.dataset.gbBound = "1";
+      famSearch.addEventListener("input", renderFamilyList);
+    }
+    var famBack = $("gbFamilyBackBtn");
+    if (famBack && !famBack.dataset.gbBound) {
+      famBack.dataset.gbBound = "1";
+      famBack.addEventListener("click", function () {
+        openFamilyId = null;
+        showNode($("gbFamilyPage"), false);
+      });
+    }
+    [["gbFamilyJoinBtn", joinFamily], ["gbFamilyLeaveBtn", leaveFamily],
+     ["gbFamilyDeleteBtn", deleteFamily]].forEach(function (pair) {
+      var b = $(pair[0]);
+      if (b && !b.dataset.gbBound) {
+        b.dataset.gbBound = "1";
+        b.addEventListener("click", pair[1]);
+      }
+    });
+    var capToggle = $("gbCaptionToggle");
+    if (capToggle && !capToggle.dataset.gbBound) {
+      capToggle.dataset.gbBound = "1";
+      capToggle.addEventListener("click", function () {
+        if (captionsOn) stopCaptions("Captions your own voice only.");
+        else startCaptions();
+      });
+    }
+    var capLang = $("gbCaptionLang");
+    if (capLang && !capLang.dataset.gbBound) {
+      capLang.dataset.gbBound = "1";
+      capLang.addEventListener("change", function () {
+        if (captionsOn) { stopCaptions(""); startCaptions(); }
+      });
+    }
+    if (!captionSupported()) {
+      setText("gbCaptionNote",
+        "Live captions are not supported in this browser. Try Chrome on Android or desktop.");
+    }
+    guardProfileSave();
+  }
+
+  function observeRenders() {
+    if (typeof MutationObserver === "undefined") return;
+    var debounce = function (fn) {
+      var t = null;
+      return function () { clearTimeout(t); t = setTimeout(fn, 120); };
+    };
+    var feed = $("recommendFeed");
+    if (feed) {
+      var o1 = new MutationObserver(debounce(decorateRecommend));
+      o1.observe(feed, { childList: true });
+      observers.push(o1);
+    }
+    var roomList = $("voiceRoomList");
+    if (roomList) {
+      var o2 = new MutationObserver(debounce(applyRoomFilter));
+      o2.observe(roomList, { childList: true });
+      observers.push(o2);
+    }
+    var profileSection = $("profileSection");
+    if (profileSection) {
+      var o3 = new MutationObserver(debounce(decorateProfileCard));
+      o3.observe(profileSection, { childList: true, subtree: true,
+        attributes: true, attributeFilter: ["class"] });
+      observers.push(o3);
+    }
+    var roomScreen = $("voiceRoomScreen");
+    if (roomScreen) {
+      var o4 = new MutationObserver(function () {
+        if (captionsOn && roomScreen.classList.contains("hidden")) {
+          stopCaptions("Captions your own voice only.");
+        }
+      });
+      o4.observe(roomScreen, { attributes: true, attributeFilter: ["class"] });
+      observers.push(o4);
+    }
+  }
+
+  function onSignedIn(u) {
+    user = u;
+    bindOnce();
+    renderDailyEvent();
+    loadWeeklyTopHost();
+    checkSpinClaimed();
+    startFamilies();
+    var ownUnsub = db.collection("publicProfiles").doc(u.uid)
+      .onSnapshot(function (snap) {
+        myProfile = snap.exists ? Object.assign({}, snap.data() || {}, { uid: u.uid }) : null;
+        if (myProfile) profileCache.set(u.uid, myProfile);
+        decorateProfileCard();
+      }, function () { /* profile errors already surfaced by app.js */ });
+    unsubs.push(ownUnsub);
+    var cacheUnsub = db.collection("publicProfiles").limit(50)
+      .onSnapshot(function (snap) {
+        snap.docChanges().forEach(function (change) {
+          if (change.type === "removed") profileCache.delete(change.doc.id);
+          else profileCache.set(change.doc.id, change.doc.data() || {});
+        });
+        decorateRecommend();
+        decorateProfileCard();
+      }, function () { /* recommend errors already surfaced by app.js */ });
+    unsubs.push(cacheUnsub);
+    decorateRecommend();
+    decorateProfileCard();
+    applyRoomFilter();
+  }
+  function onSignedOut() {
+    user = null; myProfile = null;
+    stopCaptions("");
+    if (introRecorder && introRecorder.state === "recording") {
+      introRecorder.onstop = null;
+      try { introRecorder.stop(); } catch (_) { /* ignore */ }
+      introRecorder = null; introChunks = [];
+    }
+    stopIntroTracks(); setRecordBtn(false);
+    unsubs.forEach(function (fn) { try { fn(); } catch (_) { /* ignore */ } });
+    unsubs = [];
+    families = []; openFamilyId = null;
+    profileCache.clear();
+    renderFamilyList();
+    showNode($("gbFamilyPage"), false);
+    renderSpinState(0);
+    setText("gbEventTopHost", "Sign in to see this week's real top host.");
+  }
+
+  function boot() {
+    bindOnce();
+    observeRenders();
+    renderDailyEvent();
+    timers.push(setInterval(renderDailyEvent, 60000));
+    /* Wait for app.js to initialise Firebase (config.js + initializeApp),
+       then attach our own auth listener. Poll is light and stops on boot. */
+    var tries = 0;
+    var poll = setInterval(function () {
+      tries++;
+      if (window.firebase && firebase.apps && firebase.apps.length) {
+        clearInterval(poll);
+        db = firebase.firestore();
+        firebase.auth().onAuthStateChanged(function (u) {
+          if (u && (!user || user.uid !== u.uid)) {
+            if (user) onSignedOut();
+            onSignedIn(u);
+          } else if (!u && user) {
+            onSignedOut();
+          }
+        });
+      } else if (tries > 120) {
+        clearInterval(poll); /* Firebase never initialised: UI stays inert */
+      }
+    }, 500);
+    timers.push(poll);
+  }
+
+  window.GuppaB = window.GuppaB || {};
+  window.GuppaB.translateCaption = translateCaption;
+  window.GuppaB.PHRASES = PHRASES;
+  window.GuppaB.COVERS = COVERS.slice();
+  window.GuppaB.refresh = function () {
+    bindOnce(); decorateRecommend(); decorateProfileCard();
+    applyRoomFilter(); renderDailyEvent(); loadWeeklyTopHost();
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else boot();
+})();
+
+/* v101 fragment C */
+/* =====================================================================
+   Guppa v101 fragment C — Admin + moderation, ban enforcement,
+   bad-word filter, host payout requests.
+   ---------------------------------------------------------------------
+   Standalone guarded IIFE. It does NOT depend on js/app.js internals
+   (v100 app.js keeps user/db inside its own IIFE and exposes neither).
+   It inspects the globals that DO exist:
+     window.firebase  (compat SDK, loaded by index.html)
+     window.TALKBRIDGE_CONFIG (js/config.js — only checked, not read
+                               for secrets; Firebase app must already
+                               be initialised by app.js)
+   Load AFTER js/app.js. If Firebase is not ready yet it polls briefly.
+   If the HTML mounts from fragment-c.html are absent it creates them
+   inside #profileSection (after #hostCard) so JS+CSS alone still work.
+   No fake data: every list is a live Firestore query with a real
+   empty state. Payout account numbers are never logged and are only
+   ever rendered masked (last 4).
+   ===================================================================== */
+(function () {
+  "use strict";
+  if (typeof window === "undefined") return;
+  if (window.__guppaFragmentC) return; /* double-load guard */
+  window.__guppaFragmentC = true;
+
+  /* ================= Bad-word filter (feature 8, content scan) =======
+     Mild English + Roman Urdu / Urdu-script list. Whole-term matching
+     with simple leetspeak normalisation (1-1 character swaps, so match
+     ranges map back onto the original string) and optional separators /
+     repeated letters between letters (f.u.c.k, fuuuck). Each matched
+     term is masked as exactly "***". Parent wires this into the send
+     paths — see NOTES-C.md integration points. */
+  var BAD_TERMS = [
+    /* English */
+    "fuck", "fucker", "motherfucker", "shit", "bitch", "bastard",
+    "asshole", "dickhead", "pussy", "whore", "slut", "wanker",
+    /* Roman Urdu gaali */
+    "bhenchod", "behenchod", "madarchod", "chutiya", "chutiye",
+    "gandu", "gaandu", "harami", "haramzada", "haramzadi",
+    "kamina", "kaminey", "randi", "bhosdi", "lund", "tatti"
+  ];
+  var BAD_URDU = ["چوتیا", "گانڈو", "حرامی", "حرامزادہ", "رنڈی", "بہن چود", "ماں چود"];
+
+  function normaliseForScan(text) {
+    /* 1-1 swaps only, length preserved. */
+    return String(text).toLowerCase()
+      .replace(/@/g, "a").replace(/0/g, "o").replace(/1/g, "i")
+      .replace(/3/g, "e").replace(/4/g, "a").replace(/5/g, "s")
+      .replace(/\$/g, "s"); /* "!" deliberately NOT mapped: it is punctuation */
+  }
+
+  function termPattern(term) {
+    /* letters may repeat and may be separated by . _ * - or space */
+    var parts = term.split("").map(function (ch) {
+      return ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "+";
+    });
+    return new RegExp("(^|[^a-z0-9])(" + parts.join("[\\s._*-]*") + ")(?![a-z0-9])", "g");
+  }
+  var BAD_PATTERNS = BAD_TERMS.map(termPattern);
+
+  function guppaCleanText(input) {
+    if (input == null) return "";
+    var original = String(input);
+    if (!original) return original;
+    var scan = normaliseForScan(original);
+    var ranges = [];
+    BAD_PATTERNS.forEach(function (re) {
+      re.lastIndex = 0;
+      var m;
+      while ((m = re.exec(scan)) !== null) {
+        var start = m.index + m[1].length;
+        ranges.push([start, start + m[2].length]);
+        if (m.index === re.lastIndex) re.lastIndex += 1;
+      }
+    });
+    BAD_URDU.forEach(function (term) {
+      var idx = original.indexOf(term);
+      while (idx !== -1) {
+        ranges.push([idx, idx + term.length]);
+        idx = original.indexOf(term, idx + term.length);
+      }
+    });
+    if (!ranges.length) return original;
+    ranges.sort(function (a, b) { return a[0] - b[0]; });
+    var out = "", pos = 0;
+    ranges.forEach(function (r) {
+      if (r[0] < pos) { pos = Math.max(pos, r[1]); return; } /* overlap */
+      out += original.slice(pos, r[0]) + "***";
+      pos = r[1];
+    });
+    return out + original.slice(pos);
+  }
+  window.guppaCleanText = guppaCleanText;
+  window.guppaHasBadWords = function (text) {
+    return guppaCleanText(text) !== String(text == null ? "" : text);
+  };
+
+  /* ================= Small DOM helpers (textContent only) ============ */
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function fmtDate(ts) {
+    try {
+      if (ts && ts.toDate) return ts.toDate().toLocaleString();
+      if (typeof ts === "number" && ts > 0) return new Date(ts).toLocaleString();
+    } catch (e) { /* fall through */ }
+    return "";
+  }
+  function shortUid(uid) {
+    uid = String(uid || "");
+    return uid.length > 14 ? uid.slice(0, 8) + "…" + uid.slice(-4) : uid;
+  }
+  function maskAccount(num) {
+    var s = String(num || "");
+    return s.length <= 4 ? "••••" : "••••" + s.slice(-4);
+  }
+
+  /* ================= Mounts (fragment-c.html, or built here) ========= */
+  var PAYOUT_HTML =
+    '<h3>💎 Host payout request</h3>' +
+    '<p class="g101c-note">Request a payout of your Diamonds. Minimum 1,000 Diamonds. ' +
+    'Test Diamonds have no cash value yet — this records your request only, no money is sent ' +
+    'until paid coins and host payouts launch.</p>' +
+    '<p class="g101c-balance">Your Diamonds: <strong id="g101cPayoutBalance">0</strong>' +
+    ' <span id="g101cPayoutAvailable" class="g101c-muted"></span></p>' +
+    '<label class="g101c-label">Amount (Diamonds, min 1,000)' +
+    '<input id="g101cPayoutAmount" type="number" min="1000" step="1" inputmode="numeric" placeholder="1000"></label>' +
+    '<label class="g101c-label">Payout method' +
+    '<select id="g101cPayoutMethod">' +
+    '<option value="easypaisa">Easypaisa</option>' +
+    '<option value="jazzcash">JazzCash</option>' +
+    '<option value="bank">Bank account / IBAN</option></select></label>' +
+    '<label class="g101c-label">Account name' +
+    '<input id="g101cPayoutAccountName" type="text" maxlength="80" autocomplete="name" placeholder="Name on the account"></label>' +
+    '<label class="g101c-label">Account number' +
+    '<input id="g101cPayoutAccountNumber" type="text" maxlength="34" autocomplete="off" ' +
+    'placeholder="Easypaisa/JazzCash mobile or bank IBAN"></label>' +
+    '<button id="g101cPayoutSubmitBtn" class="btn primary" type="button">Request payout</button>' +
+    '<p id="g101cPayoutStatus" class="g101c-status" role="status" aria-live="polite"></p>' +
+    '<h4 class="g101c-subhead">My payout requests</h4>' +
+    '<div id="g101cPayoutList" class="g101c-list"></div>';
+
+  var ADMIN_HTML =
+    '<h3>🛡️ Admin &amp; moderation</h3>' +
+    '<p class="g101c-note">Visible only to accounts with role “admin”. Actions are real and immediate.</p>' +
+    '<p id="g101cAdminStatus" class="g101c-status" role="status" aria-live="polite"></p>' +
+    '<div class="g101c-row">' +
+    '<input id="g101cUnbanUid" type="text" maxlength="128" autocomplete="off" placeholder="UID to unban" aria-label="UID to unban">' +
+    '<button id="g101cUnbanBtn" class="btn" type="button">Unban</button></div>' +
+    '<h4 class="g101c-subhead">Reports</h4><div id="g101cAdminReports" class="g101c-list"></div>' +
+    '<h4 class="g101c-subhead">Host applications (pending)</h4><div id="g101cAdminHosts" class="g101c-list"></div>' +
+    '<h4 class="g101c-subhead">Recent moments</h4><div id="g101cAdminMoments" class="g101c-list"></div>' +
+    '<h4 class="g101c-subhead">Live voice rooms</h4><div id="g101cAdminRooms" class="g101c-list"></div>';
+
+  function ensureMounts() {
+    if (!document.body) return false;
+    var profile = $("profileSection");
+    var anchor = $("hostCard") || $("walletCard");
+    function makeCard(id, cls, html) {
+      var card = $(id);
+      if (card) return card;
+      card = el("div", cls);
+      card.id = id;
+      card.hidden = true;
+      card.innerHTML = html; /* static template only, no user data */
+      if (anchor && anchor.parentNode) {
+        anchor.parentNode.insertBefore(card, anchor.nextSibling);
+        anchor = card;
+      } else if (profile) {
+        profile.appendChild(card);
+        anchor = card;
+      } else {
+        document.body.appendChild(card);
+        anchor = card;
+      }
+      return card;
+    }
+    makeCard("g101cPayoutCard", "wallet-card card g101c-card", PAYOUT_HTML);
+    makeCard("g101cAdminCard", "wallet-card card g101c-card g101c-admin", ADMIN_HTML);
+    if (!$("g101cBanOverlay")) {
+      var overlay = el("div", "g101c-ban-overlay");
+      overlay.id = "g101cBanOverlay";
+      overlay.hidden = true;
+      overlay.setAttribute("role", "alertdialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-labelledby", "g101cBanTitle");
+      var box = el("div", "g101c-ban-box");
+      var title = el("h3", null, "🚫 Account blocked");
+      title.id = "g101cBanTitle";
+      box.appendChild(title);
+      var msg = el("p", null,
+        "Your Guppa account has been blocked for breaking the Guppa rules. " +
+        "You cannot join rooms or use Guppa with this account.");
+      msg.id = "g101cBanReason";
+      box.appendChild(msg);
+      box.appendChild(el("p", "g101c-muted",
+        "If you believe this is a mistake, email hamzachg740@gmail.com from your account email."));
+      var out = el("button", "btn danger", "Sign out");
+      out.type = "button";
+      out.id = "g101cBanSignOutBtn";
+      box.appendChild(out);
+      overlay.appendChild(box);
+      document.body.appendChild(overlay);
+    }
+    return true;
+  }
+
+  /* ================= State ========================================== */
+  var auth = null, db = null, user = null;
+  var isAdmin = false, banned = false, banKnown = false;
+  var myDiamonds = 0, pendingPayoutTotal = 0;
+  var userUnsubs = [], adminUnsubs = [];
+  var generation = 0; /* bumped on every auth change; stale work checks it */
+  var wired = false;
+
+  function serverTs() {
+    return window.firebase.firestore.FieldValue.serverTimestamp();
+  }
+  function setStatus(id, text) {
+    var n = $(id);
+    if (n) n.textContent = text || "";
+  }
+  function adminStatus(t) { setStatus("g101cAdminStatus", t); }
+  function payoutStatus(t) { setStatus("g101cPayoutStatus", t); }
+
+  function clearUnsubs(list) {
+    list.forEach(function (u) { try { u(); } catch (e) { /* already gone */ } });
+    list.length = 0;
+  }
+
+  /* Me-only visibility: app.js hides #walletCard when viewing someone
+     else's profile; mirror that so payout/admin never show there.
+     (Parent may also add both ids to renderProfileCard's toggle list —
+     see NOTES-C.md. This observer makes it correct either way.) */
+  function syncCardVisibility() {
+    var wallet = $("walletCard");
+    var ownMe = !wallet || !wallet.classList.contains("hidden");
+    var payout = $("g101cPayoutCard");
+    var admin = $("g101cAdminCard");
+    if (payout) payout.hidden = !(user && ownMe && !banned);
+    if (admin) admin.hidden = !(user && ownMe && isAdmin && !banned);
+  }
+  function watchWalletVisibility() {
+    var wallet = $("walletCard");
+    if (!wallet || wallet.__g101cWatched || typeof MutationObserver === "undefined") return;
+    wallet.__g101cWatched = true;
+    new MutationObserver(syncCardVisibility)
+      .observe(wallet, { attributes: true, attributeFilter: ["class"] });
+  }
+
+  /* ================= Ban enforcement ================================ */
+  function showBanOverlay(banData) {
+    banned = true; banKnown = true;
+    var overlay = $("g101cBanOverlay");
+    if (overlay) {
+      var reasonEl = $("g101cBanReason");
+      if (reasonEl) {
+        var reason = banData && typeof banData.reason === "string" && banData.reason.trim()
+          ? " Reason: " + banData.reason.trim().slice(0, 200) : "";
+        reasonEl.textContent =
+          "Your Guppa account has been blocked for breaking the Guppa rules." + reason +
+          " You cannot join rooms or use Guppa with this account.";
+      }
+      overlay.hidden = false;
+    }
+    syncCardVisibility();
+  }
+  function hideBanOverlay() {
+    banned = false;
+    var overlay = $("g101cBanOverlay");
+    if (overlay) overlay.hidden = true;
+    syncCardVisibility();
+  }
+
+  /* Parent integration point: call at the top of joinVoiceRoom /
+     createVoiceRoom / joinQueueAndMatch. Resolves true = blocked,
+     stop. A permission error (v101 rules not published yet) resolves
+     false so the whole app is not locked out — publish the rules diff
+     in NOTES-C.md BEFORE this frontend. */
+  window.guppaCheckBan = function () {
+    if (!db || !user) return Promise.resolve(false);
+    if (banKnown && banned) { showBanOverlay(null); return Promise.resolve(true); }
+    return db.collection("bans").doc(user.uid).get().then(function (snap) {
+      banKnown = true;
+      if (snap.exists) { showBanOverlay(snap.data() || {}); return true; }
+      hideBanOverlay();
+      return false;
+    }).catch(function () { return false; });
+  };
+
+  /* Belt-and-braces room-join guard without editing app.js: once a ban
+     is known, swallow Join/Create/Start clicks before app.js sees them. */
+  document.addEventListener("click", function (ev) {
+    if (!banned) return;
+    var t = ev.target;
+    if (!t || !t.closest) return;
+    if (t.closest(".voice-join-btn") || t.closest("#voiceCreateBtn") ||
+        t.closest("#startBtn") || t.closest("#startBtn2")) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      showBanOverlay(null);
+    }
+  }, true);
+
+  /* ================= Admin actions ================================== */
+  function actionBtn(label, cls, onClick) {
+    var b = el("button", "btn g101c-action " + (cls || ""), label);
+    b.type = "button";
+    b.onclick = function () {
+      b.disabled = true;
+      Promise.resolve()
+        .then(onClick)
+        .catch(function (e) {
+          adminStatus("Action failed: " + (e && e.message ? e.message : e) +
+            " (are the v101 Firestore rules published?)");
+        })
+        .then(function () { b.disabled = false; });
+    };
+    return b;
+  }
+
+  function banUser(targetUid, sourceLabel) {
+    if (!db || !user || !targetUid) return Promise.resolve();
+    if (targetUid === user.uid) {
+      adminStatus("You cannot ban your own admin account.");
+      return Promise.resolve();
+    }
+    var reason = window.prompt(
+      "Ban user " + shortUid(targetUid) + "?\nReason shown to the user (optional):",
+      "Rule violation");
+    if (reason === null) return Promise.resolve(); /* cancelled */
+    var ref = db.collection("bans").doc(targetUid);
+    return ref.get().then(function (snap) {
+      if (snap.exists) {
+        adminStatus("That user is already banned.");
+        return null;
+      }
+      return ref.set({
+        uid: targetUid,
+        reason: String(reason || "Rule violation").trim().slice(0, 200) || "Rule violation",
+        source: sourceLabel || "admin",
+        bannedBy: user.uid,
+        status: "active",
+        createdAt: serverTs(),
+        updatedAt: serverTs()
+      }).then(function () {
+        adminStatus("User " + shortUid(targetUid) + " banned.");
+      });
+    });
+  }
+
+  function renderAdminList(containerId, docs, emptyText, rowBuilder) {
+    var box = $(containerId);
+    if (!box) return;
+    box.textContent = "";
+    if (!docs.length) {
+      box.appendChild(el("p", "g101c-empty", emptyText));
+      return;
+    }
+    docs.forEach(function (doc) { box.appendChild(rowBuilder(doc.id, doc.data || {})); });
+  }
+  function adminRow(mainText, metaText) {
+    var row = el("div", "g101c-row-item");
+    var main = el("div", "g101c-row-main");
+    main.appendChild(el("strong", null, mainText));
+    if (metaText) main.appendChild(el("small", "g101c-muted", metaText));
+    row.appendChild(main);
+    var actions = el("div", "g101c-row-actions");
+    row.appendChild(actions);
+    row.__actions = actions;
+    return row;
+  }
+  function adminListError(containerId, label) {
+    return function (e) {
+      var box = $(containerId);
+      if (box) {
+        box.textContent = "";
+        box.appendChild(el("p", "g101c-empty",
+          label + " could not load: " + (e && e.message ? e.message : e) +
+          " — publish the v101 rules diff (NOTES-C.md) and set role “admin” on your public profile."));
+      }
+    };
+  }
+
+  function startAdminListeners() {
+    clearUnsubs(adminUnsubs);
+    if (!db || !user || !isAdmin) return;
+
+    /* Reports: written by video report, voice-room report and DM report.
+       Fields: reporterUid, reportedUid, roomId? (absent for DM),
+       reason? (absent for DM), context? ("voice-room"|"dm"),
+       recentMessages? (video only), status:"open", createdAt. */
+    adminUnsubs.push(
+      db.collection("reports").orderBy("createdAt", "desc").limit(50).onSnapshot(
+        function (snap) {
+          renderAdminList("g101cAdminReports",
+            snap.docs.map(function (d) { return { id: d.id, data: d.data() }; }),
+            "No reports. 🎉",
+            function (id, d) {
+              var row = adminRow(
+                (d.reason || d.context || "Report") + " — reported " + shortUid(d.reportedUid),
+                "by " + shortUid(d.reporterUid) +
+                (d.roomId ? " · room " + shortUid(d.roomId) : "") +
+                (d.context ? " · " + d.context : "") +
+                " · status " + (d.status || "open") +
+                (fmtDate(d.createdAt) ? " · " + fmtDate(d.createdAt) : ""));
+              if (Array.isArray(d.recentMessages) && d.recentMessages.length) {
+                var msgs = d.recentMessages.slice(-5).map(function (m) {
+                  return String((m && m.text) || "").slice(0, 120);
+                }).filter(Boolean).join(" | ");
+                if (msgs) row.__actions.parentNode.insertBefore(
+                  el("small", "g101c-muted g101c-evidence", "Recent: " + msgs), row.__actions);
+              }
+              if (d.reportedUid) {
+                row.__actions.appendChild(actionBtn("Ban user", "danger", function () {
+                  return banUser(d.reportedUid, "report");
+                }));
+              }
+              if ((d.status || "open") === "open") {
+                row.__actions.appendChild(actionBtn("Resolve", "", function () {
+                  return db.collection("reports").doc(id).update({
+                    status: "resolved", resolvedBy: user.uid, resolvedAt: serverTs()
+                  }).then(function () { adminStatus("Report resolved."); });
+                }));
+              }
+              return row;
+            });
+        },
+        adminListError("g101cAdminReports", "Reports")));
+
+    /* Host applications pending: hostApplications/{uid}
+       { uid, name, status:"pending", createdAt, updatedAt }. */
+    adminUnsubs.push(
+      db.collection("hostApplications").where("status", "==", "pending").limit(50).onSnapshot(
+        function (snap) {
+          renderAdminList("g101cAdminHosts",
+            snap.docs.map(function (d) { return { id: d.id, data: d.data() }; }),
+            "No pending host applications.",
+            function (id, d) {
+              var uid = d.uid || id;
+              var row = adminRow(
+                (d.name || "Guppa user") + " — " + shortUid(uid),
+                "Applied " + (fmtDate(d.createdAt) || "recently"));
+              row.__actions.appendChild(actionBtn("Approve host ✓", "primary", function () {
+                var batch = db.batch();
+                batch.update(db.collection("publicProfiles").doc(uid), {
+                  verifiedHost: true, updatedAt: serverTs()
+                });
+                batch.update(db.collection("hostApplications").doc(id), {
+                  status: "approved", reviewedBy: user.uid, updatedAt: serverTs()
+                });
+                return batch.commit().then(function () {
+                  adminStatus("Host approved: " + (d.name || shortUid(uid)) + " is now a verified host.");
+                });
+              }));
+              row.__actions.appendChild(actionBtn("Reject", "danger", function () {
+                if (!window.confirm("Reject this host application?")) return null;
+                return db.collection("hostApplications").doc(id).update({
+                  status: "rejected", reviewedBy: user.uid, updatedAt: serverTs()
+                }).then(function () { adminStatus("Host application rejected."); });
+              }));
+              return row;
+            });
+        },
+        adminListError("g101cAdminHosts", "Host applications")));
+
+    /* Recent moments: moments/{id} { authorUid, authorName, text, ... }. */
+    adminUnsubs.push(
+      db.collection("moments").orderBy("createdAt", "desc").limit(30).onSnapshot(
+        function (snap) {
+          renderAdminList("g101cAdminMoments",
+            snap.docs.map(function (d) { return { id: d.id, data: d.data() }; }),
+            "No moments yet.",
+            function (id, d) {
+              var row = adminRow(
+                (d.authorName || "Guppa user") + ": " + String(d.text || "").slice(0, 140),
+                shortUid(d.authorUid) + (fmtDate(d.createdAt) ? " · " + fmtDate(d.createdAt) : ""));
+              row.__actions.appendChild(actionBtn("Remove moment", "danger", function () {
+                if (!window.confirm("Delete this moment permanently?")) return null;
+                return db.collection("moments").doc(id).delete()
+                  .then(function () { adminStatus("Moment removed."); });
+              }));
+              if (d.authorUid) {
+                row.__actions.appendChild(actionBtn("Ban author", "danger", function () {
+                  return banUser(d.authorUid, "moment");
+                }));
+              }
+              return row;
+            });
+        },
+        adminListError("g101cAdminMoments", "Moments")));
+
+    /* Live rooms: voiceRooms/{id} { hostUid, hostName, title, topic,
+       language, status:"live", listeners, heartbeatAt, ... }.
+       Ending = status:"ended" + listeners:0 + endedAt, exactly like
+       the host's own End room in app.js. */
+    adminUnsubs.push(
+      db.collection("voiceRooms").where("status", "==", "live").limit(50).onSnapshot(
+        function (snap) {
+          renderAdminList("g101cAdminRooms",
+            snap.docs.map(function (d) { return { id: d.id, data: d.data() }; }),
+            "No live rooms right now.",
+            function (id, d) {
+              var row = adminRow(
+                (d.title || "Voice room") + " — host " + (d.hostName || shortUid(d.hostUid)),
+                [d.topic || "General", d.language || "",
+                 Math.max(0, Number(d.listeners) || 0) + " in room",
+                 fmtDate(d.heartbeatAt) ? "heartbeat " + fmtDate(d.heartbeatAt) : ""]
+                  .filter(Boolean).join(" · "));
+              row.__actions.appendChild(actionBtn("End room", "danger", function () {
+                if (!window.confirm("End this live room for everyone?")) return null;
+                return db.collection("voiceRooms").doc(id).update({
+                  status: "ended", listeners: 0,
+                  endedAt: serverTs(), endedBy: user.uid, endedReason: "admin"
+                }).then(function () { adminStatus("Room ended."); });
+              }));
+              if (d.hostUid) {
+                row.__actions.appendChild(actionBtn("Ban host", "danger", function () {
+                  return banUser(d.hostUid, "voice-room");
+                }));
+              }
+              return row;
+            });
+        },
+        adminListError("g101cAdminRooms", "Live rooms")));
+  }
+
+  /* ================= Host payout requests =========================== */
+  function renderPayoutBalance() {
+    var bal = $("g101cPayoutBalance");
+    if (bal) bal.textContent = String(myDiamonds);
+    var avail = $("g101cPayoutAvailable");
+    if (avail) {
+      var free = Math.max(0, myDiamonds - pendingPayoutTotal);
+      avail.textContent = pendingPayoutTotal > 0
+        ? "(" + free + " available — " + pendingPayoutTotal + " already in pending requests)"
+        : (myDiamonds >= 1000 ? "(you can request a payout)" : "(minimum 1,000 to request)");
+    }
+  }
+
+  function renderMyPayouts(docs) {
+    var box = $("g101cPayoutList");
+    if (!box) return;
+    box.textContent = "";
+    if (!docs.length) {
+      box.appendChild(el("p", "g101c-empty", "No payout requests yet."));
+      return;
+    }
+    var methodLabel = { easypaisa: "Easypaisa", jazzcash: "JazzCash", bank: "Bank" };
+    docs.forEach(function (doc) {
+      var d = doc.data || {};
+      var row = adminRow(
+        Math.max(0, Number(d.amountDiamonds) || 0) + " Diamonds — " +
+          (methodLabel[d.method] || d.method || ""),
+        "Account " + maskAccount(d.accountNumber) +
+        " · status: " + (d.status || "pending") +
+        (fmtDate(d.createdAt) ? " · " + fmtDate(d.createdAt) : ""));
+      box.appendChild(row);
+    });
+  }
+
+  function submitPayout() {
+    if (!db || !user) { payoutStatus("Sign in first."); return; }
+    if (banned) { payoutStatus("Your account is blocked."); return; }
+    var amountEl = $("g101cPayoutAmount");
+    var methodEl = $("g101cPayoutMethod");
+    var nameEl = $("g101cPayoutAccountName");
+    var numberEl = $("g101cPayoutAccountNumber");
+    var btn = $("g101cPayoutSubmitBtn");
+    var amount = Math.floor(Number(amountEl && amountEl.value));
+    var method = methodEl ? methodEl.value : "";
+    var accountName = nameEl ? nameEl.value.trim().slice(0, 80) : "";
+    /* Account number: read, validate, send to Firestore — never logged,
+       never rendered in full, cleared from the form after submit. */
+    var accountNumber = numberEl ? numberEl.value.replace(/[\s-]/g, "") : "";
+
+    if (!isFinite(amount) || amount < 1000) {
+      payoutStatus("Minimum payout is 1,000 Diamonds.");
+      return;
+    }
+    var free = Math.max(0, myDiamonds - pendingPayoutTotal);
+    if (amount > free) {
+      payoutStatus("You have " + free + " Diamonds available for a new request " +
+        "(balance " + myDiamonds + ", pending requests " + pendingPayoutTotal + ").");
+      return;
+    }
+    if (["easypaisa", "jazzcash", "bank"].indexOf(method) === -1) {
+      payoutStatus("Choose Easypaisa, JazzCash or Bank.");
+      return;
+    }
+    if (accountName.length < 2) {
+      payoutStatus("Enter the name on the account.");
+      return;
+    }
+    var numberOk = method === "bank"
+      ? (/^PK\d{2}[A-Z0-9]{16}$/i.test(accountNumber) || /^\d{8,24}$/.test(accountNumber))
+      : (/^03\d{9}$/.test(accountNumber) || /^\+923\d{9}$/.test(accountNumber));
+    if (!numberOk) {
+      payoutStatus(method === "bank"
+        ? "Enter a valid bank IBAN (PK…) or account number."
+        : "Enter a valid mobile number like 03xxxxxxxxx.");
+      return;
+    }
+    if (!window.confirm(
+      "Request payout of " + amount + " Diamonds to your " +
+      (method === "bank" ? "bank" : method) + " account ending " +
+      accountNumber.slice(-4) + "?\n\nTest Diamonds have no cash value yet — " +
+      "this records the request only.")) return;
+
+    if (btn) btn.disabled = true;
+    payoutStatus("Sending payout request…");
+    db.collection("payoutRequests").add({
+      uid: user.uid,
+      amountDiamonds: amount,
+      method: method,
+      accountName: accountName,
+      accountNumber: accountNumber,
+      status: "pending",
+      createdAt: serverTs()
+    }).then(function () {
+      if (numberEl) numberEl.value = "";
+      if (amountEl) amountEl.value = "";
+      payoutStatus("Payout request sent ✓ Status: pending. " +
+        "No money moves until paid coins and host payouts launch.");
+    }).catch(function (e) {
+      payoutStatus("Could not send request: " + (e && e.message ? e.message : e) +
+        " (are the v101 Firestore rules published?)");
+    }).then(function () {
+      if (btn) btn.disabled = false;
+    });
+  }
+
+  /* ================= Per-user listeners ============================= */
+  function cleanupUser() {
+    generation += 1;
+    clearUnsubs(userUnsubs);
+    clearUnsubs(adminUnsubs);
+    isAdmin = false; banned = false; banKnown = false;
+    myDiamonds = 0; pendingPayoutTotal = 0;
+    hideBanOverlay();
+    renderPayoutBalance();
+    renderMyPayouts([]);
+    syncCardVisibility();
+  }
+
+  function startUser(u) {
+    cleanupUser();
+    user = u;
+    if (!u || !db) { syncCardVisibility(); return; }
+    var gen = generation;
+    ensureMounts();
+    watchWalletVisibility();
+    syncCardVisibility();
+
+    /* Ban check on load / sign-in, live: if an admin bans this account
+       mid-session the overlay appears without a reload. */
+    userUnsubs.push(
+      db.collection("bans").doc(u.uid).onSnapshot(function (snap) {
+        if (gen !== generation) return;
+        banKnown = true;
+        if (snap.exists) showBanOverlay(snap.data() || {});
+        else hideBanOverlay();
+      }, function () {
+        /* Rules not published yet: do not lock everyone out.
+           guppaCheckBan() retries on room join. */
+        banKnown = false;
+      }));
+
+    /* Admin visibility: own publicProfiles.role === "admin" only. */
+    userUnsubs.push(
+      db.collection("publicProfiles").doc(u.uid).onSnapshot(function (snap) {
+        if (gen !== generation) return;
+        var d = snap.exists ? (snap.data() || {}) : {};
+        var nowAdmin = d.role === "admin";
+        if (nowAdmin !== isAdmin) {
+          isAdmin = nowAdmin;
+          if (isAdmin) startAdminListeners();
+          else clearUnsubs(adminUnsubs);
+        }
+        syncCardVisibility();
+      }, function () { /* profile unreadable: stay non-admin */ }));
+
+    /* Diamonds balance: same wallets/{uid} doc app.js renders in
+       #walletDiamonds / #hostDiamonds. */
+    userUnsubs.push(
+      db.collection("wallets").doc(u.uid).onSnapshot(function (snap) {
+        if (gen !== generation) return;
+        var w = snap.exists ? (snap.data() || {}) : {};
+        myDiamonds = Math.max(0, Number(w.diamonds) || 0);
+        renderPayoutBalance();
+      }, function () { /* wallet listener in app.js shows its own state */ }));
+
+    /* Own payout requests. No orderBy (avoids a composite index);
+       sorted newest-first here. */
+    userUnsubs.push(
+      db.collection("payoutRequests").where("uid", "==", u.uid).limit(50).onSnapshot(
+        function (snap) {
+          if (gen !== generation) return;
+          var docs = snap.docs.map(function (d) { return { id: d.id, data: d.data() || {} }; });
+          docs.sort(function (a, b) {
+            var ta = a.data.createdAt && a.data.createdAt.toMillis ? a.data.createdAt.toMillis() : 0;
+            var tb = b.data.createdAt && b.data.createdAt.toMillis ? b.data.createdAt.toMillis() : 0;
+            return tb - ta;
+          });
+          pendingPayoutTotal = docs.reduce(function (sum, doc) {
+            return (doc.data.status || "pending") === "pending"
+              ? sum + Math.max(0, Number(doc.data.amountDiamonds) || 0) : sum;
+          }, 0);
+          renderMyPayouts(docs);
+          renderPayoutBalance();
+        },
+        function (e) {
+          var box = $("g101cPayoutList");
+          if (box) {
+            box.textContent = "";
+            box.appendChild(el("p", "g101c-empty",
+              "Payout requests could not load: " + (e && e.message ? e.message : e) +
+              " — publish the v101 rules diff (NOTES-C.md)."));
+          }
+        }));
+  }
+
+  /* ================= Wiring + boot ================================== */
+  function wireOnce() {
+    if (wired) return;
+    wired = true;
+    var submit = $("g101cPayoutSubmitBtn");
+    if (submit) submit.onclick = submitPayout;
+    var unban = $("g101cUnbanBtn");
+    if (unban) unban.onclick = function () {
+      var input = $("g101cUnbanUid");
+      var uid = input ? input.value.trim() : "";
+      if (!uid || !db || !isAdmin) { adminStatus("Enter the UID to unban."); return; }
+      unban.disabled = true;
+      db.collection("bans").doc(uid).delete().then(function () {
+        if (input) input.value = "";
+        adminStatus("User " + shortUid(uid) + " unbanned.");
+      }).catch(function (e) {
+        adminStatus("Unban failed: " + (e && e.message ? e.message : e));
+      }).then(function () { unban.disabled = false; });
+    };
+    var signOut = $("g101cBanSignOutBtn");
+    if (signOut) signOut.onclick = function () {
+      signOut.disabled = true;
+      var done = function () { window.location.reload(); };
+      if (auth) auth.signOut().then(done, done);
+      else done();
+    };
+  }
+
+  function tryInit(attempt) {
+    var fb = window.firebase;
+    var ready = fb && fb.apps && fb.apps.length > 0 &&
+      typeof fb.auth === "function" && typeof fb.firestore === "function";
+    if (!ready) {
+      if (attempt < 60) {
+        var t = setTimeout(function () { tryInit(attempt + 1); }, 250);
+        if (t && typeof t.unref === "function") t.unref();
+      }
+      return;
+    }
+    auth = fb.auth();
+    db = fb.firestore();
+    ensureMounts();
+    wireOnce();
+    watchWalletVisibility();
+    auth.onAuthStateChanged(function (u) { startUser(u); });
+  }
+
+  window.guppaFragmentC = {
+    version: "v101-C",
+    cleanText: guppaCleanText,
+    checkBan: window.guppaCheckBan,
+    isAdmin: function () { return isAdmin; },
+    isBanned: function () { return banned; }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () { tryInit(0); });
+  } else {
+    tryInit(0);
+  }
 })();
