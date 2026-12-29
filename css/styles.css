@@ -180,7 +180,7 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 .remote-wrap{background:repeating-conic-gradient(#222 0 .0001%,#333 .0002%)}
 .placeholder{font-size:42px;color:#fff;text-align:center;padding-top:18%}
 @media(max-width:760px){.stage{flex-direction:column!important;height:72dvh!important}.remote-wrap,.local-wrap{width:100%!important;height:50%!important}}
-/* v68: big logo + active users in partner panel (OmeTV-style static panel, TalkBridge original) */
+/* v68: big logo + active users in partner panel (OmeTV-style static panel, Guppa original) */
 .placeholder{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px!important;text-align:center}
 .big-tv{transform:scale(.92);margin:64px auto 2px;flex:none}
 .big-logo-name{font-size:52px;font-weight:900;color:#fff;letter-spacing:.5px;line-height:1.05;text-shadow:0 3px 14px rgba(0,0,0,.65)}
@@ -207,7 +207,7 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 /* v86: No partner yet / video labels white on dark pill (was dark text, invisible) */
 .video-label{color:#fff!important}
 
-/* v87: Phase 1 voice rooms (SUGO-style model, TalkBridge original).
+/* v87: Phase 1 voice rooms (SUGO-style model, Guppa original).
    Palette matches existing look: orange #f05a28, green #35a97e, light grey page.
    Lesson from v86: text on dark pills/cards is always white. */
 .tb-tabs{display:flex;gap:8px;max-width:1170px;margin:10px auto;padding:0 10px}
