@@ -4788,9 +4788,21 @@ window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.
         ? "Spun today ✓ +" + claimed + " free coins"
         : "Spin free";
     }
-    if (claimed && !$("gbSpinStatus").textContent) {
-      setText("gbSpinStatus",
-        "You already spun today (+" + claimed + " free coins). Come back tomorrow!");
+    if (claimed) {
+      var tickSpin = function () {
+        var now = new Date();
+        var pkt = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Karachi" }));
+        var mid = new Date(pkt); mid.setHours(24, 0, 0, 0);
+        var s = Math.max(0, Math.floor((mid - pkt) / 1000));
+        var hh = String(Math.floor(s / 3600)).padStart(2, "0");
+        var mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+        var ss = String(s % 60).padStart(2, "0");
+        setText("gbSpinStatus", "⏳ Next free spin in " + hh + ":" + mm + ":" + ss);
+        if (s <= 0) { clearInterval(window.__spinTimer); renderSpinState(0); }
+      };
+      tickSpin();
+      clearInterval(window.__spinTimer);
+      window.__spinTimer = setInterval(tickSpin, 1000);
     }
   }
   function animateWheel(prize) {
