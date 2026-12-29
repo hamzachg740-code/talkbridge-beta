@@ -6,7 +6,10 @@
 <title>Guppa Beta — Urdu/Hindi + English Practice Video Chat</title>
 <meta name="description" content="Closed 18+ beta for random one-to-one video chat focused on Urdu/Hindi conversation and English practice.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%23f97316%27%2F%3E%3Cstop%20offset%3D%27.5%27%20stop-color%3D%27%23ec4899%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%2306b6d4%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2715%27%20fill%3D%27url%28%23g%29%27%2F%3E%3Crect%20x%3D%2726%27%20y%3D%278%27%20width%3D%2712%27%20height%3D%2722%27%20rx%3D%276%27%20fill%3D%27%23fff%27%2F%3E%3Cpath%20d%3D%27M19%2025a13%2013%200%200%200%2026%200M32%2038v6M24%2045h16%27%20fill%3D%27none%27%20stroke%3D%27%23fff%27%20stroke-width%3D%274.2%27%20stroke-linecap%3D%27round%27%2F%3E%3Ctext%20x%3D%2732%27%20y%3D%2760%27%20text-anchor%3D%27middle%27%20font-family%3D%27Arial%27%20font-size%3D%2713%27%20font-weight%3D%27900%27%20fill%3D%27%23fff%27%3EGuppa%3C%2Ftext%3E%3C%2Fsvg%3E">
-<link rel="stylesheet" href="css/styles.css?v=98">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#db2777">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/styles.css?v=99">
 </head>
 <body>
 <svg class="svg-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -37,7 +40,7 @@
 <main id="start">
   <section id="setupBanner" class="banner hidden"></section>
 
-  <section id="authCard" class="card auth-split hidden"><div class="auth-video"><img src="img2.jpg?v=98" style="width:100%;height:100%;object-fit:cover"><span class="online-dot"></span></div><div class="auth-form">
+  <section id="authCard" class="card auth-split hidden"><div class="auth-video"><img src="img2.jpg?v=99" style="width:100%;height:100%;object-fit:cover"><span class="online-dot"></span></div><div class="auth-form">
     <h2>Become a Guppa member!</h2><div class="guppa-logo guppa-logo-small"><span class="guppa-mic"><svg class="ico logo-mic-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg></span><span class="guppa-word">Guppa</span></div>
     <div class="row"><button id="fbBtn" class="btn">f&nbsp; Continue with FB</button><button id="googleBtn" class="btn">G&nbsp; Continue with Google</button></div><p class="ageagree">I confirm that I am at least 18 years old. I accept <a href="#rules">User Agreement</a>.</p>
     
@@ -74,6 +77,11 @@
         <button class="hot-chip" type="button" data-topic="Singing">#Singing</button>
         <button class="hot-chip" type="button" data-topic="Quiz">#Quiz</button>
       </div>
+      <div id="recommendSection" class="recommend-section">
+        <h3 id="recommendTitle" class="voice-list-title">Recommend for you</h3>
+        <p id="recommendStatus" class="voice-status" role="status"></p>
+        <div id="recommendFeed" class="recommend-feed"></div>
+      </div>
     </div>
 
     <section id="voiceSection" class="voice-section hidden" aria-label="Voice Rooms">
@@ -104,12 +112,18 @@
               </select>
             </label>
           </div>
+          <label>Lock code (optional, private room)
+            <input id="voiceLockCode" type="text" maxlength="12" placeholder="Leave empty for public room" autocomplete="off">
+          </label>
           <button id="voiceCreateBtn" class="btn primary" type="button">Create room</button>
         </div>
 
         <h3 class="voice-list-title">Live rooms</h3>
         <div id="voiceRoomList" class="voice-room-list"></div>
 
+        <h3 class="voice-list-title">⏰ Hourly TOP hosts</h3>
+        <p class="voice-sub">Most free-coin gifts received in the last hour. Real gifts only.</p>
+        <div id="hourlyGiftBoard" class="gift-board"></div>
         <h3 class="voice-list-title">🏆 Weekly top hosts</h3>
         <p class="voice-sub">Most free-coin gifts received in the last 7 days. Real gifts only.</p>
         <div id="weeklyGiftBoard" class="gift-board"></div>
@@ -130,7 +144,14 @@
           </div>
         </div>
 
+        <div id="entryBanner" class="entry-banner hidden" aria-live="polite"></div>
         <div id="vrSeats" class="voice-seats" aria-label="Host and mic seats"></div>
+        <div id="pkPanel" class="pk-panel card">
+          <div class="pk-head"><strong>⚔️ PK Battle</strong><span id="pkTimer" class="pk-timer"></span>
+          <button id="pkStartBtn" class="btn primary hidden" type="button">Start PK 5 min</button></div>
+          <div class="pk-bar"><div id="pkBarA" class="pk-bar-a" style="width:50%"></div><div id="pkBarB" class="pk-bar-b" style="width:50%"></div></div>
+          <p id="pkStatus" class="voice-status">Host can start a 5-minute PK. Gifts to Team A (host + seats 1,3,5,7) vs Team B (seats 2,4,6,8) fill the bar.</p>
+        </div>
 
         <div id="giftAnimation" class="gift-animation hidden" aria-hidden="true">
           <div id="giftAnimationEmoji" class="gift-animation-emoji">🎁</div>
@@ -167,6 +188,11 @@
 
         <div class="voice-chat card">
           <h3>Room chat <span class="voice-free">free</span></h3>
+          <div class="room-games">
+            <button id="topicBtn" class="btn" type="button">💬 Topic</button>
+            <button id="truthBtn" class="btn" type="button">🎲 Truth</button>
+            <button id="quizBtn" class="btn" type="button">🧠 Quiz</button>
+          </div>
           <div id="vrGiftFeed" class="gift-feed" aria-label="Gift feed"></div>
           <div id="vrChatLog" class="chat-log voice-chat-log"></div>
           <div class="voice-chat-row">
@@ -192,6 +218,12 @@
         <label>Image URL (optional, https only)
           <input id="momentImage" type="url" maxlength="500" placeholder="https://…">
         </label>
+        <div class="moment-media-row">
+          <label class="btn moment-file-btn">📷 Photo<input id="momentPhotoFile" type="file" accept="image/*" class="hidden"></label>
+          <button id="momentVoiceBtn" class="btn" type="button">🎤 Voice moment</button>
+        </div>
+        <p id="momentMediaStatus" class="voice-status" role="status"></p>
+        <div id="momentMediaPreview" class="moment-media-preview"></div>
         <button id="momentPostBtn" class="btn primary" type="button">Post moment</button>
       </div>
       <div id="momentsFeed" class="moments-feed"></div>
@@ -200,7 +232,23 @@
 
     <section id="messageSection" class="voice-section message-section hidden" aria-label="Message">
       <h2>Message</h2>
-      <p class="voice-sub">Guppa notices. Direct messages are coming soon — chat free inside rooms now.</p>
+      <p class="voice-sub">Direct messages are <strong>free</strong> on Guppa — never pay per message.</p>
+      <p id="dmStatus" class="voice-status" role="status"></p>
+      <div id="dmList" class="dm-list"></div>
+      <div id="dmThread" class="dm-thread hidden">
+        <div class="dm-thread-head">
+          <button id="dmBackBtn" class="btn" type="button">← Back</button>
+          <strong id="dmTitle">Chat</strong>
+          <button id="dmReportBtn" class="btn danger" type="button">Report</button>
+          <button id="dmBlockBtn" class="btn danger" type="button">Block</button>
+        </div>
+        <div id="dmLog" class="chat-log dm-log"></div>
+        <div class="voice-chat-row">
+          <input id="dmInput" type="text" maxlength="500" placeholder="Write a free message…" autocomplete="off">
+          <button id="dmSendBtn" class="btn primary" type="button">Send</button>
+        </div>
+      </div>
+      <h3 class="voice-list-title">Guppa notices</h3>
       <div class="message-list">
         <button class="message-row" type="button" data-msg-action="chatroom">
           <span class="message-avatar msg-ava-mic"><svg class="ico msg-ico" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg></span>
@@ -214,8 +262,8 @@
         </button>
         <div class="message-row message-row-static">
           <span class="message-avatar msg-ava-chat"><svg class="ico msg-ico" aria-hidden="true" focusable="false"><use href="#i-msg"></use></svg></span>
-          <span class="message-main"><strong>Direct messages coming soon</strong><small>For now, chat free inside voice rooms and Moments comments.</small></span>
-          <span class="message-time">Soon</span>
+          <span class="message-main"><strong>Free direct messages</strong><small>Tap a person above, or Message on their profile. Always free.</small></span>
+          <span class="message-time">Free</span>
         </div>
       </div>
     </section>
@@ -228,6 +276,8 @@
         <div id="profileAvatar" class="profile-avatar">?</div>
         <h3 id="profileName">Guppa user</h3>
         <p id="profileVerified" class="profile-verified hidden">✓ Verified host</p>
+        <p id="profileVip" class="profile-vip hidden"></p>
+        <div id="profileMedals" class="profile-medals"></div>
         <p id="profileMeta" class="voice-sub"></p>
         <p id="profileBio" class="profile-bio"></p>
         <div class="profile-counts">
@@ -237,6 +287,7 @@
           <span><strong id="profileGifts">0</strong> Gifts received</span>
         </div>
         <button id="profileFollowBtn" class="btn primary hidden" type="button">Follow</button>
+        <button id="profileDmBtn" class="btn hidden" type="button">💬 Message free</button>
       </div>
 
       <div id="walletCard" class="wallet-card card">
@@ -298,6 +349,29 @@
         <button id="pfSaveBtn" class="btn primary" type="button">Save profile</button>
       </div>
 
+      <div id="hostCard" class="wallet-card card hidden">
+        <h3>🎤 Host programme</h3>
+        <p id="hostStatusText" class="voice-sub">Host voice rooms, receive gifts, earn test Diamonds.</p>
+        <div class="profile-counts">
+          <span><strong id="hostDiamonds">0</strong> test Diamonds</span>
+          <span><strong id="hostEarnings">0</strong> gift coins received</span>
+        </div>
+        <p class="wallet-free-note">Test Diamonds have no cash value yet and cannot be withdrawn. Verified host badge is given by Guppa admin after a real-person check. No income is guaranteed.</p>
+        <button id="hostApplyBtn" class="btn primary" type="button">Apply to become host</button>
+        <p id="hostApplyStatus" class="voice-status" role="status"></p>
+      </div>
+      <div id="tasksCard" class="wallet-card card hidden">
+        <h3>✅ Daily tasks</h3>
+        <p class="voice-sub">Finish a task, claim +5 free coins. Resets daily (Pakistan time).</p>
+        <div id="tasksList" class="tasks-list"></div>
+        <p id="tasksStatus" class="voice-status" role="status"></p>
+      </div>
+      <div id="installCard" class="wallet-card card hidden">
+        <h3>📱 Guppa app</h3>
+        <p class="voice-sub">Install Guppa on your phone home screen.</p>
+        <button id="installAppBtn" class="btn primary" type="button">Install Guppa</button>
+        <p id="installStatus" class="voice-status" role="status"></p>
+      </div>
       <nav class="profile-menu card" aria-label="Guppa pages">
         <a href="#pricing"><span class="menu-ico-wrap"><svg class="ico menu-ico" aria-hidden="true" focusable="false"><use href="#i-coin"></use></svg></span>Pricing<b>›</b></a>
         <a href="#terms"><span class="menu-ico-wrap menu-doc"><svg class="ico menu-ico" aria-hidden="true" focusable="false"><use href="#i-doc"></use></svg></span>Terms<b>›</b></a>
@@ -359,22 +433,22 @@
   <button type="button" class="gbn-btn active" data-nav="video"><span class="gbn-ico"><svg class="ico nav-svg" aria-hidden="true" focusable="false"><use href="#i-home"></use></svg></span>Home</button>
   <button type="button" class="gbn-btn" data-nav="moments"><span class="gbn-ico"><svg class="ico nav-svg" aria-hidden="true" focusable="false"><use href="#i-spark"></use></svg></span>Moments</button>
   <button type="button" class="gbn-btn gbn-center" data-nav="voice"><span class="gbn-ico gbn-center-ico"><svg class="ico nav-center-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg></span>Chatroom</button>
-  <button type="button" class="gbn-btn" data-nav="message"><span class="gbn-ico"><svg class="ico nav-svg" aria-hidden="true" focusable="false"><use href="#i-msg"></use></svg></span>Message</button>
+  <button type="button" class="gbn-btn" data-nav="message"><span id="dmBadge" class="dm-badge hidden">0</span><span class="gbn-ico"><svg class="ico nav-svg" aria-hidden="true" focusable="false"><use href="#i-msg"></use></svg></span>Message</button>
   <button type="button" class="gbn-btn" data-nav="profile"><span class="gbn-ico"><svg class="ico nav-svg" aria-hidden="true" focusable="false"><use href="#i-user"></use></svg></span>Me</button>
 </nav>
-<nav class="mainnav"><strong class="mainnav-logo"><span class="topbar-logo-badge"><svg class="ico topbar-mic-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg></span>Guppa</strong><a href="#start">Start</a><a href="#about">About Chat</a><a href="#why">Why Guppa</a><a href="#faq">FAQ</a><a href="#rules">Rules</a><a href="#pricing">Pricing</a><a href="#contact">Contact</a></nav><section class="orange"><h2>Talk with new people around the world</h2><p>Random one-to-one video chat. Talk, smile, tap screen for next.</p><div class="orange-grid"><div><h3>Meet instantly</h3><p>Press Start and connect with a real partner. Choose your country and start talking.</p></div><div class="phone"><img src="img3.jpg?v=98" style="width:100%;height:100%;object-fit:cover"></div><div><h3>Simple and fun</h3><ul><li>Country filter</li><li>Tap screen for next</li><li>Report and block</li><li>Mobile friendly</li></ul></div></div><button class="cta" onclick="window.scrollTo({top:0,behavior:'smooth'})">Start Chatting Now!</button></section><section class="carousel"><h2>Meet. Talk. Smile.</h2><div class="slides"><figure><img src="img1.jpg?v=98" alt="Guppa partner smiling on video chat"><figcaption>Meet new people</figcaption></figure><figure><img src="img5.jpg?v=98" alt="Guppa video chat partner"><figcaption>Talk face to face</figcaption></figure><figure><img src="img6.jpg?v=98" alt="Guppa friendly video chat"><figcaption>Tap for next</figcaption></figure></div><div class="dots">● ○ ○</div></section><section id="about" class="aboutband"><h2>About Chat</h2><p>Guppa is random one-to-one video chat. Meet new people from your country or around the world, talk face to face, and move to the next partner anytime.</p><img class="bandimg" src="img4.jpg?v=98" alt="Guppa video chat"><div class="cols3"><div><h3>Easy to start</h3><p>Sign in, allow camera, press Start. No complicated setup.</p></div><div><h3>Private and safe</h3><p>Report and block controls keep you in control of every chat.</p></div><div><h3>Meet worldwide</h3><p>Choose partner country and discover new cultures and languages.</p></div></div><button class="cta" onclick="scrollTo({top:0,behavior:'smooth'})">Start Chatting Now!</button></section>
+<nav class="mainnav"><strong class="mainnav-logo"><span class="topbar-logo-badge"><svg class="ico topbar-mic-svg" aria-hidden="true" focusable="false"><use href="#i-mic"></use></svg></span>Guppa</strong><a href="#start">Start</a><a href="#about">About Chat</a><a href="#why">Why Guppa</a><a href="#faq">FAQ</a><a href="#rules">Rules</a><a href="#pricing">Pricing</a><a href="#contact">Contact</a></nav><section class="orange"><h2>Talk with new people around the world</h2><p>Random one-to-one video chat. Talk, smile, tap screen for next.</p><div class="orange-grid"><div><h3>Meet instantly</h3><p>Press Start and connect with a real partner. Choose your country and start talking.</p></div><div class="phone"><img src="img3.jpg?v=99" style="width:100%;height:100%;object-fit:cover"></div><div><h3>Simple and fun</h3><ul><li>Country filter</li><li>Tap screen for next</li><li>Report and block</li><li>Mobile friendly</li></ul></div></div><button class="cta" onclick="window.scrollTo({top:0,behavior:'smooth'})">Start Chatting Now!</button></section><section class="carousel"><h2>Meet. Talk. Smile.</h2><div class="slides"><figure><img src="img1.jpg?v=99" alt="Guppa partner smiling on video chat"><figcaption>Meet new people</figcaption></figure><figure><img src="img5.jpg?v=99" alt="Guppa video chat partner"><figcaption>Talk face to face</figcaption></figure><figure><img src="img6.jpg?v=99" alt="Guppa friendly video chat"><figcaption>Tap for next</figcaption></figure></div><div class="dots">● ○ ○</div></section><section id="about" class="aboutband"><h2>About Chat</h2><p>Guppa is random one-to-one video chat. Meet new people from your country or around the world, talk face to face, and move to the next partner anytime.</p><img class="bandimg" src="img4.jpg?v=99" alt="Guppa video chat"><div class="cols3"><div><h3>Easy to start</h3><p>Sign in, allow camera, press Start. No complicated setup.</p></div><div><h3>Private and safe</h3><p>Report and block controls keep you in control of every chat.</p></div><div><h3>Meet worldwide</h3><p>Choose partner country and discover new cultures and languages.</p></div></div><button class="cta" onclick="scrollTo({top:0,behavior:'smooth'})">Start Chatting Now!</button></section>
 <section id="why" class="info"><h2>Why Guppa</h2><div class="whygrid"><div>
 <div class="q">How does matching work?</div><div class="a">Press Start and we connect you with another online partner.</div>
 <div class="q">Is it free?</div><div class="a">Yes, Guppa beta is free to use.</div>
 <div class="q">Can I choose country?</div><div class="a">Yes, select your country and partner country before Start.</div>
 <div class="q">How do I stay safe?</div><div class="a">Never share personal details. Use Report and Block anytime.</div>
-</div><div class="phone"><img src="img7.jpg?v=98" style="width:100%;height:100%;object-fit:cover"></div></div></section>
-<section id="faq" class="info"><h2>FAQ</h2><img class="bandimg light" src="img8.jpg?v=98" alt="Guppa help">
+</div><div class="phone"><img src="img7.jpg?v=99" style="width:100%;height:100%;object-fit:cover"></div></div></section>
+<section id="faq" class="info"><h2>FAQ</h2><img class="bandimg light" src="img8.jpg?v=99" alt="Guppa help">
 <div class="q">How do I start?</div><div class="a">Continue with Google, allow camera and microphone, press Start.</div>
 <div class="q">Camera not showing?</div><div class="a">Allow camera permission in browser and reload page.</div>
 <div class="q">How change partner?</div><div class="a">Tap the video screen.</div>
 <div class="q">Why no partner found?</div><div class="a">Wait a little or change partner country to Any.</div></section>
-<section id="rules" class="info rules"><h2>Rules</h2><p>Guppa is for respectful adult conversation. By using it you agree to these rules.</p><img class="bandimg light" src="img9.jpg?v=98" alt="Chat safely on Guppa">
+<section id="rules" class="info rules"><h2>Rules</h2><p>Guppa is for respectful adult conversation. By using it you agree to these rules.</p><img class="bandimg light" src="img9.jpg?v=99" alt="Chat safely on Guppa">
 <h3>1. Be respectful</h3><ul><li>No harassment or hate</li><li>No nudity or sexual content</li></ul>
 <h3>2. Real camera only</h3><ul><li>No fake video, photos or recordings as camera</li></ul>
 <h3>3. No spam</h3><ul><li>No advertising, links or scams</li></ul>
@@ -450,6 +524,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script src="js/config.js"></script>
-<script src="js/app.js?v=98"></script>
+<script src="js/app.js?v=99"></script>
 <script>function showSec(id){document.getElementById(id).style.display="block";document.getElementById(id)?.scrollIntoView()}document.querySelectorAll("a[href='#safety']").forEach(a=>a.onclick=e=>{e.preventDefault();showSec(a.hash.slice(1))})</script></body>
 </html>
