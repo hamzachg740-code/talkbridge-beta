@@ -428,13 +428,15 @@
     const roomId = "voice_" + user.uid + "_" + Date.now();
     vEls.voiceCreateBtn.disabled = true;
     try {
+      const lockCode = ($("voiceLockCode") ? $("voiceLockCode").value.trim() : "").slice(0, 12);
       await db.collection("voiceRooms").doc(roomId).set({
         hostUid: user.uid, hostName: myDisplayName(), title, topic, language,
+        lockCodeHash: lockCode ? G99.hashCode(lockCode) : "", admins: [],
         status: "live", seats: [null, null, null, null, null, null, null, null],
         listeners: 0, heartbeatAt: Date.now(),
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       });
-      vEls.voiceTitle.value = "";
+      vEls.voiceTitle.value = ""; if ($("voiceLockCode")) $("voiceLockCode").value = "";
       await joinVoiceRoom(roomId);
     } catch (e) {
       // Do not leave a ghost live room if joining our own room failed.
@@ -462,6 +464,10 @@
       const data = snap.data() || {};
       if (data.status !== "live") throw new Error("This room has ended.");
       if (data.hostUid !== user.uid && !roomIsFresh(data)) throw new Error("This room is no longer live.");
+      if (data.lockCodeHash && data.hostUid !== user.uid) {
+        const code = prompt("This is a locked room. Enter lock code:");
+        if (!code || G99.hashCode(code.trim()) !== data.lockCodeHash) throw new Error("Wrong lock code.");
+      }
 
       const token = await fetchLiveKitToken(roomId);
       const LK = window.LivekitClient;
@@ -507,6 +513,7 @@
       renderVoiceRoom();
       await syncVoiceMic().catch(e => setRoomStatus("Mic error: " + e.message));
       setRoomStatus(isVoiceHost(data) ? "You are live as host. Your mic is on." : "You joined as listener. Take a seat to speak.");
+      G99.markTask("join-room");
     } finally {
       voiceJoining = false;
       renderVoiceRoomList();
@@ -635,8 +642,11 @@
     }).catch(e => setRoomStatus("Seat error: " + e.message));
     setRoomStatus("You left your seat. You are a listener now.");
   }
+  function isRoomAdmin(data) {
+    return !!(user && data && Array.isArray(data.admins) && data.admins.includes(user.uid));
+  }
   async function hostSeatAction(index, action) {
-    if (!voiceRoomId || !isVoiceHost(voiceRoomData)) return;
+    if (!voiceRoomId || !(isVoiceHost(voiceRoomData) || isRoomAdmin(voiceRoomData))) return;
     const ref = db.collection("voiceRooms").doc(voiceRoomId);
     await db.runTransaction(async (tx) => {
       const s = await tx.get(ref);
@@ -644,6 +654,14 @@
       const seats = (Array.isArray(s.data().seats) ? s.data().seats : []).slice();
       const seat = seats[index];
       if (!seat) return;
+      if (action === "admin") {
+        if (!isVoiceHost(voiceRoomData)) return;
+        const admins = Array.isArray(s.data().admins) ? s.data().admins.slice() : [];
+        const at = admins.indexOf(seat.uid);
+        if (at >= 0) admins.splice(at, 1); else admins.push(seat.uid);
+        tx.update(ref, { admins });
+        return;
+      }
       if (action === "remove") seats[index] = null;
       else if (action === "mute") seats[index] = { uid: seat.uid, name: seat.name, muted: true };
       else if (action === "unmute") seats[index] = { uid: seat.uid, name: seat.name, muted: false };
@@ -717,11 +735,18 @@
       const tagEl = document.createElement("span"); tagEl.className = "voice-seat-tag"; tagEl.textContent = tag;
       card.appendChild(tagEl);
     }
+    if (uid && G99.vipBadgeText) {
+      const vipText = G99.vipBadgeText(G99.profileCache.get(uid));
+      if (vipText) {
+        const vipEl = document.createElement("span"); vipEl.className = "voice-seat-vip"; vipEl.textContent = vipText;
+        card.appendChild(vipEl);
+      }
+    }
     if (uid && user && uid !== user.uid) {
       const actions = document.createElement("div"); actions.className = "voice-seat-actions";
       const data = voiceRoomData || {};
       const seat = seatIndex >= 0 && Array.isArray(data.seats) ? data.seats[seatIndex] : null;
-      if (isVoiceHost(data) && seatIndex >= 0 && seat) {
+      if ((isVoiceHost(data) || isRoomAdmin(data)) && seatIndex >= 0 && seat) {
         const muteBtn = document.createElement("button"); muteBtn.type = "button";
         muteBtn.textContent = seat.muted ? "Unmute" : "Mute";
         muteBtn.onclick = () => hostSeatAction(seatIndex, seat.muted ? "unmute" : "mute");
@@ -729,6 +754,13 @@
         removeBtn.className = "danger"; removeBtn.textContent = "Remove";
         removeBtn.onclick = () => hostSeatAction(seatIndex, "remove");
         actions.appendChild(muteBtn); actions.appendChild(removeBtn);
+        if (isVoiceHost(data)) {
+          const adminBtn = document.createElement("button"); adminBtn.type = "button";
+          const isAdmin = Array.isArray(data.admins) && data.admins.includes(uid);
+          adminBtn.textContent = isAdmin ? "Remove admin" : "Make admin";
+          adminBtn.onclick = () => hostSeatAction(seatIndex, "admin");
+          actions.appendChild(adminBtn);
+        }
       }
       const reportBtn = document.createElement("button"); reportBtn.type = "button"; reportBtn.textContent = "Report";
       reportBtn.onclick = () => reportVoiceUser(uid).catch(e => setRoomStatus("Report error: " + e.message));
@@ -753,7 +785,8 @@
     for (let i = 0; i < 8; i++) {
       const seat = seats[i];
       if (seat && seat.uid) {
-        vEls.vrSeats.appendChild(seatCard(seat.uid, seat.name || "Speaker", seat.muted ? "Muted by host" : "Speaker", i));
+        const adminTag = Array.isArray(data.admins) && data.admins.includes(seat.uid) ? "Admin" : "Speaker";
+        vEls.vrSeats.appendChild(seatCard(seat.uid, seat.name || "Speaker", seat.muted ? "Muted by host" : adminTag, i));
       } else {
         const empty = seatCard(null, "Empty seat", "", i);
         empty.classList.add("empty-seat");
@@ -782,7 +815,7 @@
         snap.forEach((doc) => {
           const m = doc.data() || {};
           const div = document.createElement("div");
-          div.className = "msg" + (user && m.authorUid === user.uid ? " me" : "");
+          div.className = "msg" + (user && m.authorUid === user.uid ? " me" : "") + (m.type === "topic" ? " topic" : m.type === "system" ? " system" : "");
           const author = document.createElement("span"); author.className = "msg-author";
           author.textContent = m.authorName || "User";
           const body = document.createElement("span"); body.textContent = m.text || "";
@@ -796,6 +829,7 @@
     const text = vEls.vrChatInput.value.trim().slice(0, 500);
     if (!text || !voiceRoomId || !user) return;
     vEls.vrChatInput.value = "";
+    if (G99.quizCheck && await G99.quizCheck(text)) return;
     try {
       await db.collection("voiceRooms").doc(voiceRoomId).collection("messages").add({
         authorUid: user.uid, authorName: myDisplayName(), text,
@@ -960,6 +994,9 @@
     const wc = document.getElementById("walletCard");
     if (wc) show(wc, isOwn);
     show(pEls.profileFollowBtn, !isOwn);
+    const dmBtn = $("profileDmBtn"); if (dmBtn) show(dmBtn, !isOwn);
+    ["hostCard", "tasksCard", "installCard"].forEach(id => { const c = $(id); if (c) show(c, isOwn); });
+    if (G99.renderProfileExtras) G99.renderProfileExtras(d, isOwn);
     if (!isOwn) pEls.profileFollowBtn.textContent = viewingFollowing ? "Following ✓" : "Follow";
   }
   async function loadProfileMoments(uid) {
@@ -1052,7 +1089,7 @@
         tx.update(myRef, { followingCount: n });
       }
       return delta > 0;
-    });
+    }).then(nowFollowing => { if (nowFollowing) G99.markTask("follow-user"); return nowFollowing; });
   }
   if (pEls.profileFollowBtn) pEls.profileFollowBtn.onclick = async () => {
     if (!viewingUid || viewingUid === (user && user.uid)) return;
@@ -1113,6 +1150,17 @@
     text.textContent = data.text || "";
     card.appendChild(text);
 
+    if (typeof data.imageData === "string" && data.imageData.startsWith("data:image/")) {
+      const pimg = document.createElement("img");
+      pimg.className = "moment-img"; pimg.alt = "Moment photo"; pimg.loading = "lazy";
+      pimg.onerror = () => pimg.remove(); pimg.src = data.imageData;
+      card.appendChild(pimg);
+    }
+    if (typeof data.audioData === "string" && data.audioData.startsWith("data:audio/")) {
+      const audio = document.createElement("audio");
+      audio.className = "moment-audio"; audio.controls = true; audio.src = data.audioData;
+      card.appendChild(audio);
+    }
     const imgUrl = validHttpsUrl(data.imageURL);
     if (imgUrl) {
       const img = document.createElement("img");
@@ -1256,7 +1304,9 @@
   }
   if (pEls.momentPostBtn) pEls.momentPostBtn.onclick = async () => {
     if (!user || !db) { setMomentsStatus("Sign in first."); return; }
-    const text = pEls.momentText.value.trim().slice(0, 500);
+    const media = window.__guppaMomentMedia || {};
+    let text = pEls.momentText.value.trim().slice(0, 500);
+    if (!text && (media.imageData || media.audioData)) text = media.audioData ? "🎤 Voice moment" : "📷 Photo moment";
     if (!text) { setMomentsStatus("Write something first."); return; }
     const imageURL = validHttpsUrl(pEls.momentImage.value);
     if (imageURL === null) { setMomentsStatus("Image URL must start with https://"); return; }
@@ -1265,10 +1315,14 @@
       await db.collection("moments").add({
         authorUid: user.uid, authorName: publicDisplayName().slice(0, 40),
         authorPhotoURL: publicPhotoURL(), text, imageURL,
+        imageData: media.imageData || "", audioData: media.audioData || "",
+        audioSecs: Number(media.audioSecs) || 0,
         likeCount: 0, commentCount: 0,
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       });
       pEls.momentText.value = ""; pEls.momentImage.value = "";
+      if (G99.clearMomentMedia) G99.clearMomentMedia();
+      G99.markTask("post-moment");
       setMomentsStatus("Moment posted.");
     } catch (e) { setMomentsStatus("Post error: " + e.message); }
     finally { pEls.momentPostBtn.disabled = false; }
@@ -1287,7 +1341,10 @@
     { id: "heart", name: "Heart", emoji: "❤️", coins: 50 },
     { id: "mic-star", name: "Mic Star", emoji: "⭐", coins: 100 },
     { id: "crown", name: "Crown", emoji: "👑", coins: 500 },
-    { id: "bridge-trophy", name: "Bridge Trophy", emoji: "🏆", coins: 1000 }
+    { id: "bridge-trophy", name: "Bridge Trophy", emoji: "🏆", coins: 1000 },
+    { id: "rocket", name: "Rocket", emoji: "🚀", coins: 1000, big: true },
+    { id: "sports-car", name: "Sports Car", emoji: "🏎️", coins: 2000, big: true },
+    { id: "dream-castle", name: "Dream Castle", emoji: "🏰", coins: 5000, big: true }
   ];
   const gEls = {
     walletBar: $("walletBar"), walletPillCoins: $("walletPillCoins"),
@@ -1385,6 +1442,7 @@
   function ledgerReasonText(e) {
     if (e.reason === "welcome") return "Welcome free coins";
     if (e.reason === "daily-checkin") return "Daily check-in";
+    if (e.reason === "daily-task") return "Daily task reward";
     if (e.reason === "gift-sent") return "Gift sent";
     if (e.reason === "gift-received") return "Gift received (test Diamonds)";
     return e.reason || "Transaction";
@@ -1571,6 +1629,7 @@
       });
       show(gEls.giftPanel, false);
       setRoomStatus(gift.name + " " + gift.emoji + " sent to " + receiver.name + ".");
+      G99.markTask("send-gift");
     } catch (e) {
       setRoomStatus("Gift error: " + e.message);
     } finally {
@@ -1586,12 +1645,14 @@
     gEls.giftAnimationEmoji.textContent = giftEmoji(e.giftId);
     gEls.giftAnimationText.textContent = (e.senderName || "User") + " sent " +
       (e.giftName || "a gift") + " to " + (e.receiverName || "Host");
+    gEls.giftAnimation.classList.toggle("big", !!giftById(e.giftId).big);
     show(gEls.giftAnimation, true);
+    if (G99.onGiftShown) G99.onGiftShown(e);
     gEls.giftAnimation.classList.remove("play");
     void gEls.giftAnimation.offsetWidth; // restart CSS animation
     gEls.giftAnimation.classList.add("play");
     if (giftAnimTimer) clearTimeout(giftAnimTimer);
-    giftAnimTimer = setTimeout(() => show(gEls.giftAnimation, false), 2600);
+    giftAnimTimer = setTimeout(() => show(gEls.giftAnimation, false), giftById(e.giftId).big ? 4500 : 2600);
   }
   function renderRoomGiftFeed() {
     const feed = gEls.vrGiftFeed;
@@ -1716,6 +1777,1930 @@
     myPublicProfile = null; viewingUid = null; viewingProfile = null;
     momentsDocs = []; profileFormDirty = false;
   }
+
+  // ===== v99: DM, Recommend, VIP, PK, games, host, tasks, media, PWA =====
+  const G99 = { profileCache: new Map(), following: new Set(), feedMode: "recommend",
+    markTask: function () {}, vipBadgeText: function () { return ""; } };
+
+  // --- fragments/a-dm-recommend-vip.js ---
+  // =====================================================================
+  // Guppa v99 fragment A: free DM + Recommend/Following feed + VIP/medals
+  // + VIP room-entry banner.
+  //
+  // INTEGRATION CONTRACT (integrator, please keep):
+  // - This fragment is inserted INSIDE the main IIFE of js/app.js, after
+  //   the scope vars user, db, $, show, publicDisplayName, publicPhotoURL,
+  //   openProfile(uid, tab), toggleFollow(uid, name) -> Promise<bool>,
+  //   avatarInto(el, name, photo), timeText, voiceRoomId, voiceRoomData,
+  //   myPublicProfile, viewingUid are declared.
+  // - Integrator defines BEFORE the fragments:
+  //     const G99 = { profileCache: new Map(), following: new Set(),
+  //                   markTask: function () {}, feedMode: "recommend" };
+  // - Integrator polls after the fragments and calls G99.initA() once when
+  //   user + db are ready, and G99.cleanupA() on sign-out. initA is also
+  //   idempotent per uid, so an accidental second call is harmless.
+  // - HTML ids used (already in index.html): recommendTitle,
+  //   recommendStatus, recommendFeed, homeRecommendBtn, homeFollowingBtn,
+  //   dmStatus, dmList, dmThread, dmBackBtn, dmTitle, dmLog, dmInput,
+  //   dmSendBtn, dmReportBtn, dmBlockBtn, dmBadge, profileVip,
+  //   profileMedals, profileDmBtn, entryBanner.
+  // - homeRecommendBtn / homeFollowingBtn: this fragment only adds
+  //   addEventListener("click", ...) to set G99.feedMode + re-render.
+  //   It never sets onclick, so it does not clobber other wiring
+  //   (integrator edits the old v96 "Following goes to Moments" onclick).
+  // - profileDmBtn visibility is the integrator's (renderProfileCard);
+  //   this fragment only wires its click.
+  // - G99.openDm(uid, name) opens the thread UI only; callers that are
+  //   not already on the Message tab must also switch tabs (this
+  //   fragment does that for profileDmBtn and Recommend Message buttons
+  //   by clicking [data-nav="message"]).
+  // - G99.onRoomSeatsChanged(prevUids, curSeats, hostUid): prevUids is an
+  //   array/Set of uids present before the change, curSeats is an array
+  //   of { uid, name }, hostUid is separate. Pass prevUids = null on the
+  //   first poll after joining a room to set a baseline (no banner for
+  //   people who were already there); pass a real (possibly empty) array
+  //   for later changes so genuine new joiners get the banner.
+  //
+  // FIRESTORE (real data only, no fake counts/names):
+  // - publicProfiles/{uid}          read, limit 50 -> G99.profileCache
+  //     fields used: displayName, photoURL, country, language,
+  //     followersCount, giftsReceived, verifiedHost
+  // - follows/{me}/following/{uid}  read -> G99.following (doc id = uid,
+  //     hostName kept locally as a name fallback)
+  // - dms/{pairId}                  pairId = the two uids sorted, joined "_"
+  //     { participants: [a, b], names: { uid: name }, lastText, lastAt
+  //       (serverTimestamp), lastSenderUid, unread: { uid: 0 } }
+  // - dms/{pairId}/messages/{id}    { authorUid, authorName, text, createdAt }
+  // - reports/{id}                  { reporterUid, reportedUid,
+  //     context: "dm", status: "open", createdAt }
+  // - blocks/{me}/blocked/{uid}     { blockedUid, createdAt }
+  // DM is free: no coin/wallet check anywhere in this fragment.
+  // =====================================================================
+
+  // Defensive defaults in case the integrator's G99 literal changes shape.
+  if (!(G99.profileCache instanceof Map)) G99.profileCache = new Map();
+  if (!(G99.following instanceof Set)) G99.following = new Set();
+  if (G99.feedMode !== "following") G99.feedMode = "recommend";
+
+  // --- Fragment-local state (g99a prefix: no collisions inside the IIFE) ---
+  let g99aInitUid = null;          // uid listeners are currently bound to
+  let g99aWired = false;           // static buttons wired exactly once
+  let g99aProfilesUnsub = null;
+  let g99aFollowingUnsub = null;
+  let g99aDmsUnsub = null;
+  let g99aThreadUnsub = null;
+  let g99aProfilesLoaded = false;  // first publicProfiles snapshot seen
+  let g99aFollowingLoaded = false; // first following snapshot seen
+  let g99aDmDocs = [];             // [{ id, data }] for my conversations
+  let g99aFollowingNames = new Map(); // uid -> hostName from follows docs
+  let g99aActivePairId = null;     // open thread, or null on the list
+  let g99aActiveOtherUid = null;
+  let g99aActiveOtherName = "";
+  let g99aSending = false;
+  let g99aUnreadResetInFlight = new Set();
+  let g99aEntryQueue = [];         // [{ uid, text }] VIP entry banners
+  let g99aEntryTimer = null;
+
+  const G99A_VIP_THRESHOLDS = [100, 500, 1000, 3000, 10000, 25000, 50000, 100000, 250000, 500000];
+
+  function g99aServerTs() {
+    return firebase.firestore.FieldValue.serverTimestamp();
+  }
+  function g99aMyUid() { return user && user.uid ? user.uid : null; }
+  function g99aProfile(uid) {
+    return (uid && G99.profileCache.get(uid)) || null;
+  }
+  function g99aProfileName(uid, fallback) {
+    const p = g99aProfile(uid);
+    return (p && p.displayName) || fallback || g99aFollowingNames.get(uid) || "Guppa user";
+  }
+  function g99aPairId(a, b) { return [a, b].sort().join("_"); }
+  function g99aTsMillis(ts) {
+    if (!ts) return 0;
+    if (typeof ts.toMillis === "function") return ts.toMillis();
+    if (typeof ts.toDate === "function") return ts.toDate().getTime();
+    if (typeof ts === "number") return ts;
+    if (typeof ts.seconds === "number") return ts.seconds * 1000;
+    return 0;
+  }
+  function g99aSetDmStatus(text) {
+    const el = $("dmStatus");
+    if (el) el.textContent = text || "";
+  }
+  function g99aSetRecommendStatus(text) {
+    const el = $("recommendStatus");
+    if (el) el.textContent = text || "";
+  }
+  function g99aGoMessageTab() {
+    const btn = document.querySelector('[data-nav="message"]');
+    if (btn) btn.click();
+  }
+  function g99aEl(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined && text !== null) el.textContent = text;
+    return el;
+  }
+
+  // =====================================================================
+  // VIP + medals (pure functions of the real public profile)
+  // =====================================================================
+  G99.vipLevel = function (profile) {
+    const coins = Math.max(0, Number(profile && profile.giftsReceived) || 0);
+    let level = 0;
+    for (let i = 0; i < G99A_VIP_THRESHOLDS.length; i++) {
+      if (coins >= G99A_VIP_THRESHOLDS[i]) level = i + 1;
+    }
+    return level;
+  };
+
+  G99.vipBadgeText = function (profile) {
+    const level = G99.vipLevel(profile);
+    return level >= 1 ? "👑 VIP Lv." + level : "";
+  };
+
+  // Fills #profileVip / #profileMedals on the profile card. Every medal is
+  // earned from real profile fields only; nothing is shown unearned.
+  G99.renderProfileExtras = function (profile, isOwn) {
+    const vipEl = $("profileVip");
+    const medalsEl = $("profileMedals");
+    const d = profile || {};
+    const badge = G99.vipBadgeText(d);
+    if (vipEl) {
+      vipEl.textContent = badge;
+      show(vipEl, !!badge);
+    }
+    if (!medalsEl) return;
+    medalsEl.textContent = "";
+    const gifts = Math.max(0, Number(d.giftsReceived) || 0);
+    const followers = Math.max(0, Number(d.followersCount) || 0);
+    const medals = [];
+    if (gifts > 0) medals.push(["🎁 First Gift", "Received gift coins from other users"]);
+    if (followers >= 10) medals.push(["⭐ Popular", "10 or more followers"]);
+    if (d.verifiedHost === true) medals.push(["🎙️ Host", "Verified host"]);
+    if (gifts >= 10000) medals.push(["👑 Super Host", "Received 10,000 or more gift coins"]);
+    medals.forEach(function (m) {
+      const chip = g99aEl("span", "medal-chip", m[0]);
+      chip.title = m[1];
+      medalsEl.appendChild(chip);
+    });
+    show(medalsEl, medals.length > 0);
+  };
+
+  // =====================================================================
+  // VIP room-entry banner
+  // =====================================================================
+  function g99aShowNextEntryBanner() {
+    if (g99aEntryTimer) return; // one banner at a time
+    const banner = $("entryBanner");
+    const next = g99aEntryQueue.shift();
+    if (!banner || !next) { g99aEntryQueue = []; return; }
+    banner.textContent = next.text;
+    banner.classList.remove("hidden", "entry-banner-show");
+    void banner.offsetWidth; // restart the slide animation
+    banner.classList.add("entry-banner-show");
+    g99aEntryTimer = setTimeout(function () {
+      g99aEntryTimer = null;
+      banner.classList.add("hidden");
+      banner.classList.remove("entry-banner-show");
+      g99aShowNextEntryBanner();
+    }, 3500);
+  }
+
+  // Called by the integrator poll when the seat/host uid set changes.
+  // Only genuine new joiners (not me, VIP Lv.1+) get a banner. VIP level
+  // comes from the real cached profile; an uncached uid is skipped rather
+  // than guessed.
+  G99.onRoomSeatsChanged = function (prevUids, curSeats, hostUid) {
+    if (prevUids === null || prevUids === undefined) return; // baseline poll
+    const prev = new Set(prevUids);
+    const me = g99aMyUid();
+    const current = [];
+    (Array.isArray(curSeats) ? curSeats : []).forEach(function (seat) {
+      if (!seat) return;
+      if (typeof seat === "string") current.push({ uid: seat, name: "" });
+      else if (seat.uid) current.push({ uid: seat.uid, name: seat.name || "" });
+    });
+    if (hostUid && !current.some(function (s) { return s.uid === hostUid; })) {
+      const hostName = (voiceRoomData && voiceRoomData.hostUid === hostUid && voiceRoomData.hostName) || "";
+      current.push({ uid: hostUid, name: hostName });
+    }
+    current.forEach(function (entry) {
+      if (!entry.uid || entry.uid === me || prev.has(entry.uid)) return;
+      const level = G99.vipLevel(g99aProfile(entry.uid));
+      if (level < 1) return;
+      if (g99aEntryQueue.some(function (q) { return q.uid === entry.uid; })) return;
+      if (g99aEntryQueue.length >= 5) return; // never spam the room
+      const name = entry.name || g99aProfileName(entry.uid);
+      g99aEntryQueue.push({
+        uid: entry.uid,
+        text: "👑 VIP Lv." + level + " " + name + " entered the room"
+      });
+    });
+    g99aShowNextEntryBanner();
+  };
+
+  // =====================================================================
+  // Recommend / Following feed
+  // =====================================================================
+  function g99aSortedProfiles(profiles) {
+    return profiles.slice().sort(function (a, b) {
+      const fa = Math.max(0, Number(a.followersCount) || 0);
+      const fb = Math.max(0, Number(b.followersCount) || 0);
+      if (fb !== fa) return fb - fa;
+      const ga = Math.max(0, Number(a.giftsReceived) || 0);
+      const gb = Math.max(0, Number(b.giftsReceived) || 0);
+      if (gb !== ga) return gb - ga;
+      return String(a.displayName || "").localeCompare(String(b.displayName || ""));
+    });
+  }
+
+  function g99aRecommendCard(profile) {
+    const uid = profile.uid;
+    const name = profile.displayName || g99aFollowingNames.get(uid) || "Guppa user";
+    const card = g99aEl("article", "rec-card");
+
+    const main = g99aEl("button", "rec-main");
+    main.type = "button";
+    main.title = "Open profile";
+    const avatar = g99aEl("span", "rec-avatar");
+    avatarInto(avatar, name, profile.photoURL || "");
+    const info = g99aEl("span", "rec-info");
+    const nameRow = g99aEl("span", "rec-name-row");
+    nameRow.appendChild(g99aEl("strong", "rec-name", name));
+    const badge = G99.vipBadgeText(profile);
+    if (badge) nameRow.appendChild(g99aEl("span", "vip-badge", badge));
+    info.appendChild(nameRow);
+    const meta = [profile.country || "", profile.language || ""].filter(Boolean).join(" · ");
+    info.appendChild(g99aEl("span", "rec-meta", meta || "Guppa member"));
+    const followers = Math.max(0, Number(profile.followersCount) || 0);
+    info.appendChild(g99aEl("span", "rec-followers",
+      followers + (followers === 1 ? " follower" : " followers")));
+    main.appendChild(avatar);
+    main.appendChild(info);
+    main.addEventListener("click", function () { openProfile(uid, "video"); });
+    card.appendChild(main);
+
+    const actions = g99aEl("div", "rec-actions");
+    const isFollowing = G99.following.has(uid);
+    const followBtn = g99aEl("button", "btn rec-follow-btn" + (isFollowing ? " is-following" : ""),
+      isFollowing ? "Following ✓" : "Follow");
+    followBtn.type = "button";
+    followBtn.addEventListener("click", async function () {
+      followBtn.disabled = true;
+      try {
+        const nowFollowing = await toggleFollow(uid, name);
+        if (nowFollowing) G99.following.add(uid); else G99.following.delete(uid);
+        g99aRenderFeed();
+      } catch (e) {
+        followBtn.disabled = false;
+        g99aSetRecommendStatus("Follow error: " + (e && e.message ? e.message : e));
+      }
+    });
+    const msgBtn = g99aEl("button", "btn rec-msg-btn", "💬 Message");
+    msgBtn.type = "button";
+    msgBtn.addEventListener("click", function () {
+      G99.openDm(uid, name);
+      g99aGoMessageTab();
+    });
+    actions.appendChild(followBtn);
+    actions.appendChild(msgBtn);
+    card.appendChild(actions);
+    return card;
+  }
+
+  function g99aRenderFeed() {
+    const feed = $("recommendFeed");
+    const title = $("recommendTitle");
+    const recBtn = $("homeRecommendBtn");
+    const folBtn = $("homeFollowingBtn");
+    const followingMode = G99.feedMode === "following";
+    if (recBtn) recBtn.classList.toggle("active", !followingMode);
+    if (folBtn) folBtn.classList.toggle("active", followingMode);
+    if (title) title.textContent = followingMode ? "Following" : "Recommend for you";
+    if (!feed) return;
+    feed.textContent = "";
+    const me = g99aMyUid();
+
+    if (!followingMode) {
+      const profiles = [];
+      G99.profileCache.forEach(function (p, uid) {
+        if (uid && uid !== me && p) profiles.push(Object.assign({}, p, { uid: uid }));
+      });
+      const sorted = g99aSortedProfiles(profiles);
+      if (!g99aProfilesLoaded) {
+        g99aSetRecommendStatus("Loading real Guppa profiles…");
+      } else if (!sorted.length) {
+        g99aSetRecommendStatus("");
+        feed.appendChild(g99aEl("p", "rec-empty",
+          "No other Guppa profiles yet. When real people join, they will appear here — following and messages are free."));
+      } else {
+        g99aSetRecommendStatus(sorted.length + (sorted.length === 1 ? " real profile" : " real profiles") +
+          " — follow free, message free.");
+        sorted.forEach(function (p) { feed.appendChild(g99aRecommendCard(p)); });
+      }
+      return;
+    }
+
+    // Following mode: real followed profiles + an honest note.
+    g99aSetRecommendStatus("People you follow — tap Message for a free DM.");
+    feed.appendChild(g99aEl("p", "rec-note",
+      "These are the real people you follow. Tap a name to open their profile, or Message to chat free."));
+    if (!g99aFollowingLoaded && !G99.following.size) {
+      feed.appendChild(g99aEl("p", "rec-empty", "Loading who you follow…"));
+      return;
+    }
+    if (!G99.following.size) {
+      feed.appendChild(g99aEl("p", "rec-empty",
+        "You are not following anyone yet. Tap Recommend and follow someone — it is free."));
+      return;
+    }
+    const profiles = [];
+    G99.following.forEach(function (uid) {
+      if (!uid || uid === me) return;
+      const p = g99aProfile(uid);
+      // A followed uid outside the cached 50 still gets an honest card
+      // with the real name saved on the follow doc; counts stay unknown
+      // (shown as the profile defaults) until the profile is cached.
+      profiles.push(p ? Object.assign({}, p, { uid: uid })
+        : { uid: uid, displayName: g99aFollowingNames.get(uid) || "Guppa user" });
+    });
+    g99aSortedProfiles(profiles).forEach(function (p) {
+      feed.appendChild(g99aRecommendCard(p));
+    });
+  }
+
+  // =====================================================================
+  // Free DM: list, thread, send, report, block, unread badge
+  // =====================================================================
+  function g99aUpdateDmBadge() {
+    const badge = $("dmBadge");
+    if (!badge) return;
+    const me = g99aMyUid();
+    let total = 0;
+    if (me) {
+      g99aDmDocs.forEach(function (doc) {
+        total += Math.max(0, Number(doc.data.unread && doc.data.unread[me]) || 0);
+      });
+    }
+    badge.textContent = total > 99 ? "99+" : String(total);
+    show(badge, total > 0);
+  }
+
+  function g99aDmRow(uid, name, subText, time, unread, startPill) {
+    const profile = g99aProfile(uid);
+    const row = g99aEl("button", "dm-row" + (unread > 0 ? " has-unread" : ""));
+    row.type = "button";
+    const avatar = g99aEl("span", "dm-avatar");
+    avatarInto(avatar, name, (profile && profile.photoURL) || "");
+    const main = g99aEl("span", "dm-main");
+    const nameRow = g99aEl("span", "dm-name-row");
+    nameRow.appendChild(g99aEl("strong", "dm-name", name));
+    const badge = G99.vipBadgeText(profile);
+    if (badge) nameRow.appendChild(g99aEl("span", "vip-badge", badge));
+    main.appendChild(nameRow);
+    main.appendChild(g99aEl("span", "dm-last", subText));
+    row.appendChild(avatar);
+    row.appendChild(main);
+    const side = g99aEl("span", "dm-side");
+    if (time) side.appendChild(g99aEl("span", "dm-time", time));
+    if (unread > 0) side.appendChild(g99aEl("span", "dm-unread", unread > 99 ? "99+" : String(unread)));
+    if (startPill) side.appendChild(g99aEl("span", "dm-start-pill", "Chat ›"));
+    row.appendChild(side);
+    row.addEventListener("click", function () { G99.openDm(uid, name); });
+    return row;
+  }
+
+  function g99aRenderDmList() {
+    const list = $("dmList");
+    if (!list) return;
+    list.textContent = "";
+    const me = g99aMyUid();
+    if (!me) {
+      list.appendChild(g99aEl("p", "dm-empty", "Sign in to see your free messages."));
+      return;
+    }
+
+    const chats = g99aDmDocs.map(function (doc) {
+      const participants = Array.isArray(doc.data.participants) ? doc.data.participants : [];
+      const otherUid = participants.filter(function (uid) { return uid && uid !== me; })[0] || "";
+      return { id: doc.id, data: doc.data, otherUid: otherUid };
+    }).filter(function (c) { return !!c.otherUid; })
+      .sort(function (a, b) {
+        // Pending serverTimestamp (just sent) sorts as newest.
+        const ta = g99aTsMillis(a.data.lastAt) || (a.data.lastText ? Date.now() : 0);
+        const tb = g99aTsMillis(b.data.lastAt) || (b.data.lastText ? Date.now() : 0);
+        return tb - ta;
+      });
+
+    list.appendChild(g99aEl("h4", "dm-list-head", "Your chats"));
+    if (!chats.length) {
+      list.appendChild(g99aEl("p", "dm-empty",
+        "No chats yet. Start a free chat with a real Guppa member below."));
+    } else {
+      chats.forEach(function (chat) {
+        const names = chat.data.names || {};
+        const name = g99aProfileName(chat.otherUid, names[chat.otherUid]);
+        const unread = Math.max(0, Number(chat.data.unread && chat.data.unread[me]) || 0);
+        const last = chat.data.lastText
+          ? ((chat.data.lastSenderUid === me ? "You: " : "") + chat.data.lastText)
+          : "Start chatting — messages are free";
+        const time = chat.data.lastAt ? timeText(chat.data.lastAt) : "";
+        list.appendChild(g99aDmRow(chat.otherUid, name, last, time, unread, false));
+      });
+    }
+
+    // Start-new-chat: real cached profiles only, excluding me and people
+    // I already have a conversation with (they are in "Your chats").
+    const inChats = new Set(chats.map(function (c) { return c.otherUid; }));
+    const starters = [];
+    G99.profileCache.forEach(function (p, uid) {
+      if (uid && uid !== me && p && !inChats.has(uid)) {
+        starters.push(Object.assign({}, p, { uid: uid }));
+      }
+    });
+    list.appendChild(g99aEl("h4", "dm-list-head", "Start new chat — free"));
+    if (!g99aProfilesLoaded) {
+      list.appendChild(g99aEl("p", "dm-empty", "Loading real Guppa members…"));
+    } else if (!starters.length) {
+      list.appendChild(g99aEl("p", "dm-empty",
+        "No other Guppa members to message yet. Real members will appear here as they join."));
+    } else {
+      g99aSortedProfiles(starters).forEach(function (p) {
+        const meta = [p.country || "", p.language || ""].filter(Boolean).join(" · ");
+        list.appendChild(g99aDmRow(p.uid, p.displayName || "Guppa user",
+          meta || "Guppa member", "", 0, true));
+      });
+    }
+  }
+
+  function g99aShowDmList() {
+    const list = $("dmList");
+    const thread = $("dmThread");
+    if (list) show(list, true);
+    if (thread) show(thread, false);
+  }
+  function g99aShowDmThread() {
+    const list = $("dmList");
+    const thread = $("dmThread");
+    if (list) show(list, false);
+    if (thread) show(thread, true);
+  }
+
+  function g99aCloseThread() {
+    if (g99aThreadUnsub) { g99aThreadUnsub(); g99aThreadUnsub = null; }
+    g99aActivePairId = null;
+    g99aActiveOtherUid = null;
+    g99aActiveOtherName = "";
+    g99aShowDmList();
+    g99aRenderDmList();
+  }
+
+  // Create the parent doc if needed (transaction, so two people opening
+  // at once cannot wipe each other's unread counts).
+  async function g99aEnsureDmParent(pairId, otherUid, otherName) {
+    const me = g99aMyUid();
+    const ref = db.collection("dms").doc(pairId);
+    await db.runTransaction(async function (tx) {
+      const snap = await tx.get(ref);
+      const names = {};
+      names[me] = publicDisplayName();
+      names[otherUid] = otherName || g99aProfileName(otherUid);
+      if (!snap.exists) {
+        const unread = {};
+        unread[me] = 0;
+        unread[otherUid] = 0;
+        tx.set(ref, {
+          participants: [me, otherUid].sort(),
+          names: names,
+          lastText: "",
+          lastAt: g99aServerTs(),
+          lastSenderUid: "",
+          unread: unread
+        });
+      } else {
+        const data = snap.data() || {};
+        tx.update(ref, { names: Object.assign({}, data.names || {}, names) });
+      }
+    });
+    return ref;
+  }
+
+  async function g99aResetMyUnread(pairId) {
+    const me = g99aMyUid();
+    if (!me || !db || !pairId || g99aUnreadResetInFlight.has(pairId)) return;
+    g99aUnreadResetInFlight.add(pairId);
+    try {
+      const ref = db.collection("dms").doc(pairId);
+      await db.runTransaction(async function (tx) {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return;
+        const data = snap.data() || {};
+        const unread = Object.assign({}, data.unread || {});
+        if (!unread[me]) return;
+        unread[me] = 0;
+        tx.update(ref, { unread: unread });
+      });
+    } catch (e) { /* badge self-corrects on the next snapshot */ }
+    finally { g99aUnreadResetInFlight.delete(pairId); }
+  }
+
+  function g99aRenderThreadMessages(docs) {
+    const log = $("dmLog");
+    if (!log) return;
+    const me = g99aMyUid();
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 140;
+    log.textContent = "";
+    if (!docs.length) {
+      log.appendChild(g99aEl("div", "msg sys",
+        "No messages yet. Say hello — messages on Guppa are always free."));
+    } else {
+      docs.forEach(function (doc) {
+        const d = doc.data || {};
+        const mine = d.authorUid === me;
+        const bubble = g99aEl("div", "msg" + (mine ? " me" : ""));
+        if (!mine && d.authorName) {
+          bubble.appendChild(g99aEl("span", "msg-author", d.authorName));
+        }
+        bubble.appendChild(g99aEl("span", "dm-msg-text", d.text || ""));
+        if (d.createdAt) bubble.appendChild(g99aEl("span", "dm-msg-time", timeText(d.createdAt)));
+        log.appendChild(bubble);
+      });
+    }
+    if (nearBottom || docs.length <= 1) log.scrollTop = log.scrollHeight;
+  }
+
+  // Opens (creating if needed) the free DM thread with uid. Callers off
+  // the Message tab must switch tabs themselves (see header contract).
+  G99.openDm = async function (uid, name) {
+    const me = g99aMyUid();
+    if (!me || !db || !uid || uid === me) return;
+    const otherName = name || g99aProfileName(uid);
+    const pairId = g99aPairId(me, uid);
+    g99aActivePairId = pairId;
+    g99aActiveOtherUid = uid;
+    g99aActiveOtherName = otherName;
+    const title = $("dmTitle");
+    if (title) {
+      const badge = G99.vipBadgeText(g99aProfile(uid));
+      title.textContent = otherName + (badge ? "  " + badge : "");
+    }
+    g99aSetDmStatus("");
+    g99aShowDmThread();
+    const log = $("dmLog");
+    if (log) {
+      log.textContent = "";
+      log.appendChild(g99aEl("div", "msg sys", "Loading messages…"));
+    }
+    if (g99aThreadUnsub) { g99aThreadUnsub(); g99aThreadUnsub = null; }
+    try {
+      const parentRef = await g99aEnsureDmParent(pairId, uid, otherName);
+      if (g99aActivePairId !== pairId) return; // user already moved on
+      await g99aResetMyUnread(pairId);
+      g99aThreadUnsub = parentRef.collection("messages")
+        .orderBy("createdAt", "asc").limitToLast(50)
+        .onSnapshot(function (snap) {
+          if (g99aActivePairId !== pairId) return;
+          g99aRenderThreadMessages(snap.docs.map(function (doc) {
+            return { id: doc.id, data: doc.data() || {} };
+          }));
+        }, function (e) {
+          if (g99aActivePairId === pairId) {
+            g99aSetDmStatus("Messages could not load: " + (e && e.message ? e.message : e));
+          }
+        });
+      const input = $("dmInput");
+      if (input) input.focus();
+    } catch (e) {
+      g99aSetDmStatus("Chat could not open: " + (e && e.message ? e.message : e));
+    }
+  };
+
+  async function g99aSendDm() {
+    const me = g99aMyUid();
+    const input = $("dmInput");
+    const sendBtn = $("dmSendBtn");
+    if (!me || !db || !input || g99aSending) return;
+    if (!g99aActivePairId || !g99aActiveOtherUid) return;
+    const text = input.value.trim().slice(0, 500);
+    if (!text) return;
+    const pairId = g99aActivePairId;
+    const otherUid = g99aActiveOtherUid;
+    const otherName = g99aActiveOtherName || g99aProfileName(otherUid);
+    g99aSending = true;
+    if (sendBtn) sendBtn.disabled = true;
+    try {
+      const parentRef = db.collection("dms").doc(pairId);
+      const msgRef = parentRef.collection("messages").doc();
+      await db.runTransaction(async function (tx) {
+        const snap = await tx.get(parentRef);
+        const data = snap.exists ? (snap.data() || {}) : {};
+        const unread = Object.assign({}, data.unread || {});
+        unread[otherUid] = Math.max(0, Number(unread[otherUid]) || 0) + 1;
+        unread[me] = 0;
+        const names = Object.assign({}, data.names || {});
+        names[me] = publicDisplayName();
+        if (!names[otherUid]) names[otherUid] = otherName;
+        const parent = {
+          participants: [me, otherUid].sort(),
+          names: names,
+          lastText: text.slice(0, 200),
+          lastAt: g99aServerTs(),
+          lastSenderUid: me,
+          unread: unread
+        };
+        if (snap.exists) tx.update(parentRef, parent);
+        else tx.set(parentRef, parent);
+        tx.set(msgRef, {
+          authorUid: me,
+          authorName: publicDisplayName(),
+          text: text,
+          createdAt: g99aServerTs()
+        });
+      });
+      input.value = "";
+      g99aSetDmStatus("");
+    } catch (e) {
+      // Keep the typed text so the user can retry; never lose a message.
+      g99aSetDmStatus("Message could not send: " + (e && e.message ? e.message : e));
+    } finally {
+      g99aSending = false;
+      if (sendBtn) sendBtn.disabled = false;
+    }
+  }
+
+  async function g99aReportDm() {
+    const me = g99aMyUid();
+    const btn = $("dmReportBtn");
+    if (!me || !db || !g99aActiveOtherUid) return;
+    if (btn) btn.disabled = true;
+    try {
+      await db.collection("reports").add({
+        reporterUid: me,
+        reportedUid: g99aActiveOtherUid,
+        context: "dm",
+        status: "open",
+        createdAt: g99aServerTs()
+      });
+      g99aSetDmStatus("Report sent to moderators. Thank you.");
+    } catch (e) {
+      g99aSetDmStatus("Report error: " + (e && e.message ? e.message : e));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function g99aBlockDm() {
+    const me = g99aMyUid();
+    const btn = $("dmBlockBtn");
+    if (!me || !db || !g99aActiveOtherUid) return;
+    const otherUid = g99aActiveOtherUid;
+    const otherName = g99aActiveOtherName || g99aProfileName(otherUid);
+    if (!window.confirm("Block " + otherName + "? They will not be able to message you.")) return;
+    if (btn) btn.disabled = true;
+    try {
+      await db.collection("blocks").doc(me).collection("blocked").doc(otherUid).set({
+        blockedUid: otherUid,
+        createdAt: g99aServerTs()
+      });
+      g99aCloseThread();
+      g99aSetDmStatus(otherName + " blocked.");
+    } catch (e) {
+      g99aSetDmStatus("Block error: " + (e && e.message ? e.message : e));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  // =====================================================================
+  // Static wiring (once) + init / cleanup
+  // =====================================================================
+  function g99aWireOnce() {
+    if (g99aWired) return;
+    g99aWired = true;
+
+    const recBtn = $("homeRecommendBtn");
+    if (recBtn) recBtn.addEventListener("click", function () {
+      G99.feedMode = "recommend";
+      g99aRenderFeed();
+    });
+    const folBtn = $("homeFollowingBtn");
+    if (folBtn) folBtn.addEventListener("click", function () {
+      G99.feedMode = "following";
+      g99aRenderFeed();
+    });
+
+    const backBtn = $("dmBackBtn");
+    if (backBtn) backBtn.addEventListener("click", function () {
+      g99aSetDmStatus("");
+      g99aCloseThread();
+    });
+    const sendBtn = $("dmSendBtn");
+    if (sendBtn) sendBtn.addEventListener("click", function () { g99aSendDm(); });
+    const input = $("dmInput");
+    if (input) input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); g99aSendDm(); }
+    });
+    const reportBtn = $("dmReportBtn");
+    if (reportBtn) reportBtn.addEventListener("click", function () { g99aReportDm(); });
+    const blockBtn = $("dmBlockBtn");
+    if (blockBtn) blockBtn.addEventListener("click", function () { g99aBlockDm(); });
+
+    const profileDmBtn = $("profileDmBtn");
+    if (profileDmBtn) profileDmBtn.addEventListener("click", function () {
+      const me = g99aMyUid();
+      if (!viewingUid || viewingUid === me) return;
+      G99.openDm(viewingUid, g99aProfileName(viewingUid));
+      g99aGoMessageTab();
+    });
+  }
+
+  function g99aStopListeners() {
+    [g99aProfilesUnsub, g99aFollowingUnsub, g99aDmsUnsub, g99aThreadUnsub]
+      .forEach(function (unsub) { if (unsub) unsub(); });
+    g99aProfilesUnsub = null;
+    g99aFollowingUnsub = null;
+    g99aDmsUnsub = null;
+    g99aThreadUnsub = null;
+    g99aInitUid = null;
+  }
+
+  G99.initA = function () {
+    const me = g99aMyUid();
+    if (!me || !db) return;
+    if (g99aInitUid === me) return; // already running for this user
+    if (g99aInitUid) g99aStopListeners(); // different user: rebind cleanly
+    g99aInitUid = me;
+    g99aWireOnce();
+    g99aRenderFeed();
+    g99aRenderDmList();
+    g99aUpdateDmBadge();
+
+    g99aProfilesUnsub = db.collection("publicProfiles").limit(50)
+      .onSnapshot(function (snap) {
+        snap.docChanges().forEach(function (change) {
+          if (change.type === "removed") G99.profileCache.delete(change.doc.id);
+          else G99.profileCache.set(change.doc.id,
+            Object.assign({}, change.doc.data() || {}, { uid: change.doc.id }));
+        });
+        g99aProfilesLoaded = true;
+        g99aRenderFeed();
+        g99aRenderDmList();
+      }, function (e) {
+        g99aProfilesLoaded = true;
+        g99aSetRecommendStatus("Profiles could not load: " + (e && e.message ? e.message : e));
+        g99aRenderFeed();
+      });
+
+    g99aFollowingUnsub = db.collection("follows").doc(me).collection("following")
+      .onSnapshot(function (snap) {
+        G99.following.clear();
+        g99aFollowingNames.clear();
+        snap.docs.forEach(function (doc) {
+          G99.following.add(doc.id);
+          const d = doc.data() || {};
+          if (d.hostName) g99aFollowingNames.set(doc.id, d.hostName);
+        });
+        g99aFollowingLoaded = true;
+        g99aRenderFeed();
+      }, function (e) {
+        g99aFollowingLoaded = true;
+        g99aSetRecommendStatus("Following list could not load: " + (e && e.message ? e.message : e));
+      });
+
+    // No orderBy here (avoids a composite index); sorted client-side.
+    g99aDmsUnsub = db.collection("dms").where("participants", "array-contains", me)
+      .onSnapshot(function (snap) {
+        g99aDmDocs = snap.docs.map(function (doc) {
+          return { id: doc.id, data: doc.data() || {} };
+        });
+        g99aUpdateDmBadge();
+        g99aRenderDmList();
+        // A message arriving in the open thread is already read.
+        if (g99aActivePairId) {
+          const active = g99aDmDocs.filter(function (d) { return d.id === g99aActivePairId; })[0];
+          if (active && Math.max(0, Number(active.data.unread && active.data.unread[me]) || 0) > 0) {
+            g99aResetMyUnread(g99aActivePairId);
+          }
+        }
+      }, function (e) {
+        g99aSetDmStatus("Messages could not load: " + (e && e.message ? e.message : e));
+      });
+  };
+
+  G99.cleanupA = function () {
+    g99aStopListeners();
+    g99aProfilesLoaded = false;
+    g99aFollowingLoaded = false;
+    g99aDmDocs = [];
+    g99aFollowingNames.clear();
+    g99aActivePairId = null;
+    g99aActiveOtherUid = null;
+    g99aActiveOtherName = "";
+    g99aEntryQueue = [];
+    if (g99aEntryTimer) { clearTimeout(g99aEntryTimer); g99aEntryTimer = null; }
+    const banner = $("entryBanner");
+    if (banner) { banner.classList.add("hidden"); banner.classList.remove("entry-banner-show"); }
+    G99.profileCache.clear();
+    G99.following.clear();
+    G99.feedMode = "recommend";
+    g99aSetDmStatus("");
+    g99aUpdateDmBadge();
+    g99aShowDmList();
+    g99aRenderDmList();
+    g99aRenderFeed();
+  };
+
+
+  // --- fragments/b-room-gifts-pk.js ---
+  // ===== v99 fragment B: PK battle, hourly TOP, room games/quiz, gift combo,
+  // big-gift overlay handling, room lock-code hash =====
+  // Inserted INSIDE the main IIFE. Relies on scope: user, db, $, show,
+  // publicDisplayName, voiceRoomId, voiceRoomData, roomGiftDocs, eventMs,
+  // aggregateReceivers, renderBoard, setRoomStatus, isVoiceHost, mySeatIndex,
+  // myDisplayName. Integrator defines G99 before this fragment, calls
+  // G99.initB() once signed in, G99.cleanupB() on sign-out, G99.tickB()
+  // every 1s, and G99.onGiftShown(e) from playGiftAnimation (which also adds
+  // the 'big' class for big gifts). Wrapped in its own IIFE so no local name
+  // can collide with other fragments; outer `let` bindings stay live.
+  (function () {
+    var b99 = (typeof G99 !== "undefined" && G99 && typeof G99 === "object")
+      ? G99 : (globalThis.G99 = {});
+
+    var b99HourlyUnsub = null;
+    var b99HourlyDocs = [];
+    var b99HourlySig = "";
+    var b99Combo = { key: "", count: 0, atMs: 0 };
+    var b99AnsweredQuizAtMs = 0;
+    var b99LastPick = { topic: -1, truth: -1, quiz: -1 };
+    var b99PkStatusCache = null;
+
+    var B99_BIG_GIFT_IDS = { "rocket": true, "sports-car": true, "dream-castle": true };
+    var B99_PK_MS = 5 * 60 * 1000;
+    var B99_COMBO_WINDOW_MS = 8000;
+    var B99_DEFAULT_PK_STATUS = "Host can start a 5-minute PK. Gifts to Team A " +
+      "(host + seats 1,3,5,7) vs Team B (seats 2,4,6,8) fill the bar.";
+
+    // Own family-friendly lists (Urdu/English mix).
+    var B99_TOPICS = [
+      "Aaj ka din kaisa guzra? / How was your day?",
+      "Apki sab se pasandeeda chai ya coffee? / Your favourite chai or coffee?",
+      "Bachpan ka sab se mazaydar khel konsa tha? / Best childhood game?",
+      "Agar aik din ki chutti milay to kahan jao gay? / One free day, where to?",
+      "Apka favourite khana aur kyun? / Favourite food, and why?",
+      "Konsi film ya drama bar bar dekh saktay ho? / A film you can rewatch?",
+      "Barish mein sab se achi cheez kya lagti hai? / Best thing about rain?",
+      "Apnay shehar ki sab se achi jagah konsi hai? / Best place in your city?",
+      "Subah jaldi uthna ya dair tak sona? / Early bird or night owl?",
+      "Konsa gana aj kal zehan mein ghoom raha hai? / Song stuck in your head?",
+      "Agar superpower milay to konsi logay? / Which superpower would you pick?",
+      "Doston ke sath sab se yaadgar lamha? / Best memory with friends?"
+    ];
+    var B99_TRUTHS = [
+      "Sach batao: sab se zyada kis khanay par control nahi hota?",
+      "Truth: woh konsi choti si cheez hai jo tumhein foran khush kar deti hai?",
+      "Sach batao: bachpan ka favourite cartoon konsa tha?",
+      "Truth: agar kal chutti ho to sab se pehle kya karo gay?",
+      "Sach batao: chai zyada pasand hai ya coffee?",
+      "Truth: konsi jagah dekhna tumhara sapna hai?",
+      "Sach batao: mobile mein sab se zyada konsi app khulti hai?",
+      "Truth: konsa gana tumhein hamesha purani yaadon mein le jata hai?",
+      "Sach batao: ghar mein sab se zyada kis ke hath ka khana pasand hai?",
+      "Truth: woh konsa kaam hai jo tum kal par taal detay ho?",
+      "Sach batao: barish mein pakoray ya samosay?",
+      "Truth: agar aik wish milay to kya mango gay?"
+    ];
+    // One-word answers only, so chat answers can match exactly.
+    var B99_QUIZ = [
+      { q: "Pakistan ka darulhukumat (capital) konsa shehar hai? One word.", a: "islamabad" },
+      { q: "Pakistan ki sab se bari nadi (largest river) konsi hai? One word.", a: "indus" },
+      { q: "Pakistan ki qaumi zuban (national language) konsi hai? One word.", a: "urdu" },
+      { q: "Quaid-e-Azam ka surname kya tha? One word.", a: "jinnah" },
+      { q: "Pakistan ki currency ka naam kya hai? One word.", a: "rupee" },
+      { q: "Pakistan ka sab se bara shehar (largest city) konsa hai? One word.", a: "karachi" },
+      { q: "Pakistan ka qaumi janwar (national animal) konsa hai? One word.", a: "markhor" },
+      { q: "Pakistan ka qaumi phool (national flower) konsa hai? One word.", a: "jasmine" },
+      { q: "Pakistan mein kitnay soobay (provinces) hain? Number in words.", a: "four" },
+      { q: "Duniya ki dusri unchi choti (second-highest mountain) konsi hai?", a: "k2" },
+      { q: "Pakistan ka qaumi khel (national sport) konsa hai? One word.", a: "hockey" },
+      { q: "Pakistan ke parcham ka sab se bara rang (main flag colour) konsa hai? One word.", a: "green" }
+    ];
+
+    function b99El(id) {
+      try { return (typeof $ === "function") ? $(id) : document.getElementById(id); }
+      catch (_) { return null; }
+    }
+    function b99Show(el, yes) {
+      if (!el) return;
+      if (typeof show === "function") show(el, !!yes);
+      else if (el.classList) el.classList.toggle("hidden", !yes);
+    }
+    function b99Status(text) {
+      try { if (typeof setRoomStatus === "function") setRoomStatus(text || ""); }
+      catch (_) {}
+    }
+    function b99ServerTs() {
+      try {
+        if (typeof firebase !== "undefined" && firebase.firestore &&
+            firebase.firestore.FieldValue) {
+          return firebase.firestore.FieldValue.serverTimestamp();
+        }
+      } catch (_) {}
+      return null;
+    }
+    function b99Pick(list, kind) {
+      if (!list || !list.length) return null;
+      var i = Math.floor(Math.random() * list.length);
+      if (list.length > 1 && i === b99LastPick[kind]) i = (i + 1) % list.length;
+      b99LastPick[kind] = i;
+      return list[i];
+    }
+    function b99InRoom() { return !!(user && db && voiceRoomId); }
+
+    // --- Lock code hash -----------------------------------------------------
+    // Simple non-crypto hash, BETA ONLY: a short code hashed this way can be
+    // brute-forced by anyone who can read the room doc. It only keeps the
+    // plain code out of the database; real private rooms need a server check.
+    // Empty/blank code -> "" so public rooms store a falsy lockCodeHash.
+    b99.hashCode = function (str) {
+      var s = String(str == null ? "" : str).trim();
+      if (!s) return "";
+      var input = "guppa-beta:" + s;
+      var h1 = 0x811c9dc5; // FNV-1a 32-bit
+      var h2 = 5381;       // djb2
+      for (var i = 0; i < input.length; i++) {
+        var c = input.charCodeAt(i);
+        h1 ^= c;
+        h1 = Math.imul(h1, 0x01000193);
+        h2 = (Math.imul(h2, 33) ^ c) | 0;
+      }
+      return "g99_" + (h1 >>> 0).toString(16) + "_" + (h2 >>> 0).toString(16) +
+        "_" + s.length;
+    };
+
+    // --- Room chat posts (topic / truth / quiz / system) --------------------
+    function b99PostRoomMessage(text, type) {
+      if (!b99InRoom()) {
+        b99Status("Join a room first.");
+        return Promise.reject(new Error("not in a room"));
+      }
+      return db.collection("voiceRooms").doc(voiceRoomId)
+        .collection("messages").add({
+          authorUid: user.uid,
+          authorName: "Guppa Topic",
+          text: String(text || "").slice(0, 500),
+          type: type || "topic",
+          createdAt: b99ServerTs()
+        });
+    }
+    function b99GameClick(btn, run) {
+      if (!b99InRoom()) { b99Status("Join a room first."); return; }
+      if (btn) btn.disabled = true;
+      Promise.resolve()
+        .then(run)
+        .catch(function (e) {
+          b99Status("Room game error: " + ((e && e.message) || e || "try again"));
+        })
+        .then(function () { if (btn) btn.disabled = false; });
+    }
+    function b99OnTopic() {
+      var q = b99Pick(B99_TOPICS, "topic");
+      if (!q) return;
+      b99GameClick(b99El("topicBtn"), function () {
+        return b99PostRoomMessage("💬 Topic: " + q, "topic");
+      });
+    }
+    function b99OnTruth() {
+      var q = b99Pick(B99_TRUTHS, "truth");
+      if (!q) return;
+      // type "topic" so existing topic styling applies to both game posts.
+      b99GameClick(b99El("truthBtn"), function () {
+        return b99PostRoomMessage("🎲 Truth: " + q, "topic");
+      });
+    }
+    function b99OnQuiz() {
+      var item = b99Pick(B99_QUIZ, "quiz");
+      if (!item) return;
+      b99GameClick(b99El("quizBtn"), function () {
+        if (!b99InRoom()) throw new Error("Join a room first.");
+        var roomId = voiceRoomId;
+        // Store the quiz first so nobody answers a question that is not live.
+        return db.collection("voiceRooms").doc(roomId).update({
+          quiz: {
+            answer: String(item.a).toLowerCase(),
+            askedBy: user.uid,
+            atMs: Date.now()
+          }
+        }).then(function () {
+          return b99PostRoomMessage(
+            "🧠 Quiz: " + item.q + " (answer in chat!)", "topic");
+        });
+      });
+    }
+
+    // Called by the integrator in sendVoiceChat before sending. Returns true
+    // (swallow the chat text) only on an exact correct answer.
+    b99.quizCheck = function (text) {
+      try {
+        var data = voiceRoomData || {};
+        var quiz = data.quiz;
+        if (!quiz || !quiz.answer || !b99InRoom()) return false;
+        var guess = String(text == null ? "" : text).trim().toLowerCase();
+        if (!guess || guess !== String(quiz.answer).trim().toLowerCase()) return false;
+        var atMs = Number(quiz.atMs) || 0;
+        if (atMs && atMs === b99AnsweredQuizAtMs) return true; // already claimed here
+        b99AnsweredQuizAtMs = atMs;
+        var name = "";
+        try { name = (typeof publicDisplayName === "function" && publicDisplayName()) || ""; }
+        catch (_) {}
+        if (!name) {
+          try { name = (typeof myDisplayName === "function" && myDisplayName()) || ""; }
+          catch (_) {}
+        }
+        name = String(name || "User").slice(0, 40);
+        var roomId = voiceRoomId;
+        // Post the win and clear the quiz; attempt both even if one fails.
+        b99PostRoomMessage(
+          "🎉 " + name + " answered correctly: " + quiz.answer, "system"
+        ).catch(function (e) {
+          b99Status("Quiz result error: " + ((e && e.message) || e));
+        });
+        db.collection("voiceRooms").doc(roomId).update({ quiz: null })
+          .catch(function (e) {
+            b99Status("Quiz clear error: " + ((e && e.message) || e));
+          });
+        return true;
+      } catch (_) {
+        return false;
+      }
+    };
+
+    // --- PK battle ------------------------------------------------------------
+    function b99OnPkStart() {
+      if (!b99InRoom()) { b99Status("Join a room first."); return; }
+      if (!(typeof isVoiceHost === "function" && isVoiceHost(voiceRoomData))) {
+        b99Status("Only the host can start PK.");
+        return;
+      }
+      var pk = voiceRoomData && voiceRoomData.pk;
+      if (pk && Number(pk.endsAtMs) > Date.now()) {
+        b99Status("PK is already running.");
+        return;
+      }
+      var btn = b99El("pkStartBtn");
+      var now = Date.now();
+      if (btn) btn.disabled = true;
+      db.collection("voiceRooms").doc(voiceRoomId).update({
+        pk: { startedAtMs: now, endsAtMs: now + B99_PK_MS, hostUid: user.uid }
+      }).then(function () {
+        b99Status("PK started — 5 minutes. Gifts fill the bar.");
+        b99.tickB();
+      }).catch(function (e) {
+        b99Status("PK start error: " + ((e && e.message) || e));
+      }).then(function () { if (btn) btn.disabled = false; });
+    }
+
+    function b99TeamUids(data, pk) {
+      var teamA = {}, teamB = {};
+      var hostUid = (data && data.hostUid) || (pk && pk.hostUid) || "";
+      if (hostUid) teamA[hostUid] = true;
+      var seats = (data && Array.isArray(data.seats)) ? data.seats : [];
+      for (var i = 0; i < 8; i++) {
+        var seat = seats[i];
+        if (!seat || !seat.uid) continue;
+        if (i % 2 === 0) teamA[seat.uid] = true;
+        else teamB[seat.uid] = true;
+      }
+      return { a: teamA, b: teamB };
+    }
+
+    function b99RenderPk() {
+      var panel = b99El("pkPanel");
+      var timerEl = b99El("pkTimer");
+      var startBtn = b99El("pkStartBtn");
+      var barA = b99El("pkBarA");
+      var barB = b99El("pkBarB");
+      var statusEl = b99El("pkStatus");
+      if (!panel && !timerEl && !startBtn && !barA && !barB && !statusEl) return;
+
+      var data = voiceRoomData || null;
+      var host = !!(data && typeof isVoiceHost === "function" && isVoiceHost(data));
+      b99Show(startBtn, host);
+
+      var pk = data && data.pk;
+      var startedAtMs = pk ? Number(pk.startedAtMs) : 0;
+      var endsAtMs = pk ? Number(pk.endsAtMs) : 0;
+      var hasPk = !!(pk && startedAtMs > 0 && endsAtMs > startedAtMs);
+
+      if (!hasPk) {
+        if (timerEl) timerEl.textContent = "";
+        if (barA) barA.style.width = "50%";
+        if (barB) barB.style.width = "50%";
+        if (startBtn) {
+          startBtn.disabled = false;
+          if (startBtn.textContent !== "Start PK 5 min") {
+            startBtn.textContent = "Start PK 5 min";
+          }
+        }
+        if (statusEl && b99PkStatusCache !== B99_DEFAULT_PK_STATUS) {
+          b99PkStatusCache = B99_DEFAULT_PK_STATUS;
+          statusEl.textContent = B99_DEFAULT_PK_STATUS;
+        }
+        return;
+      }
+
+      var now = Date.now();
+      var ended = now >= endsAtMs;
+      var teams = b99TeamUids(data, pk);
+      var totalA = 0, totalB = 0;
+      var docs = Array.isArray(roomGiftDocs) ? roomGiftDocs : [];
+      docs.forEach(function (entry) {
+        var d = entry && entry.data;
+        if (!d || !d.receiverUid) return;
+        var atMs = 0;
+        try { atMs = (typeof eventMs === "function") ? eventMs(d) : 0; }
+        catch (_) { atMs = 0; }
+        // Real giftEvents in the PK window only; gifts after the end do not
+        // change the result.
+        if (!atMs || atMs < startedAtMs || atMs > endsAtMs) return;
+        var coins = Math.max(0, Number(d.coins) || 0);
+        if (teams.a[d.receiverUid]) totalA += coins;
+        else if (teams.b[d.receiverUid]) totalB += coins;
+      });
+
+      var total = totalA + totalB;
+      var pctA = total > 0 ? Math.round((totalA / total) * 100) : 50;
+      if (barA) barA.style.width = pctA + "%";
+      if (barB) barB.style.width = (100 - pctA) + "%";
+
+      if (timerEl) {
+        var remainSec = Math.max(0, Math.ceil((endsAtMs - now) / 1000));
+        var mm = String(Math.floor(remainSec / 60)).padStart(2, "0");
+        var ss = String(remainSec % 60).padStart(2, "0");
+        timerEl.textContent = mm + ":" + ss;
+      }
+      if (startBtn) {
+        startBtn.disabled = !ended;
+        var label = ended ? "Start PK 5 min" : "PK running…";
+        if (startBtn.textContent !== label) startBtn.textContent = label;
+      }
+
+      var mine = "";
+      if (host) mine = " · You: Team A";
+      else if (typeof mySeatIndex === "function") {
+        var idx = -1;
+        try { idx = mySeatIndex(data); } catch (_) {}
+        if (idx >= 0) mine = " · You: Team " + (idx % 2 === 0 ? "A" : "B");
+      }
+
+      var text;
+      if (ended) {
+        if (totalA > totalB) text = "🏆 Team A wins PK " + totalA + "–" + totalB + " free coins.";
+        else if (totalB > totalA) text = "🏆 Team B wins PK " + totalB + "–" + totalA + " free coins.";
+        else text = "🤝 PK tied " + totalA + "–" + totalB + " free coins.";
+      } else if (totalA > totalB) {
+        text = "Team A " + totalA + " · Team B " + totalB + " free coins — Team A leading.";
+      } else if (totalB > totalA) {
+        text = "Team A " + totalA + " · Team B " + totalB + " free coins — Team B leading.";
+      } else {
+        text = "Team A " + totalA + " · Team B " + totalB + " free coins — tied.";
+      }
+      text += mine;
+      if (statusEl && b99PkStatusCache !== text) {
+        b99PkStatusCache = text;
+        statusEl.textContent = text;
+      }
+    }
+
+    // --- Hourly TOP hosts -----------------------------------------------------
+    function b99RenderHourly() {
+      var box = b99El("hourlyGiftBoard");
+      if (!box || typeof renderBoard !== "function" ||
+          typeof aggregateReceivers !== "function") return;
+      var sinceMs = Date.now() - 60 * 60 * 1000;
+      var fresh = b99HourlyDocs.filter(function (entry) {
+        var atMs = 0;
+        try { atMs = (typeof eventMs === "function") ? eventMs(entry && entry.data) : 0; }
+        catch (_) { atMs = 0; }
+        return atMs >= sinceMs;
+      });
+      var sig = fresh.map(function (entry) {
+        var d = entry.data || {};
+        return entry.id + ":" + (d.receiverUid || "") + ":" + (Number(d.coins) || 0);
+      }).join("|");
+      if (sig === b99HourlySig) return; // tickB runs every 1s; avoid DOM churn
+      b99HourlySig = sig;
+      renderBoard(box, aggregateReceivers(fresh),
+        "No gifts in the last hour yet.");
+    }
+
+    function b99StartHourly() {
+      if (!db || !user || b99HourlyUnsub) return;
+      if (typeof firebase === "undefined" || !firebase.firestore ||
+          !firebase.firestore.Timestamp) return;
+      // Single-field range + orderBy on the same field: no composite index.
+      var since = firebase.firestore.Timestamp.fromMillis(
+        Date.now() - 60 * 60 * 1000);
+      b99HourlyUnsub = db.collection("giftEvents")
+        .where("createdAt", ">=", since)
+        .orderBy("createdAt", "desc")
+        .limit(300)
+        .onSnapshot(function (snap) {
+          b99HourlyDocs = (snap && snap.docs ? snap.docs : []).map(function (doc) {
+            return { id: doc.id, data: doc.data() || {} };
+          });
+          b99HourlySig = "";
+          b99RenderHourly();
+        }, function () {
+          b99HourlyDocs = [];
+          b99HourlySig = "";
+          var box = b99El("hourlyGiftBoard");
+          if (box && typeof renderBoard === "function") {
+            renderBoard(box, [], "Hourly gifts unavailable right now.");
+          }
+        });
+    }
+
+    // --- Gift combo + big overlay ---------------------------------------------
+    // Integrator sets emoji/text, adds 'big' for big gifts, then calls this.
+    // We append " xN" for repeats of the same sender+gift within 8s and make
+    // sure 'big' never sticks onto the next (small) gift.
+    b99.onGiftShown = function (e) {
+      try {
+        var data = e || {};
+        var now = Date.now();
+        var key = String(data.senderUid || data.senderName || "") + "|" +
+          String(data.giftId || data.giftName || "");
+        if (key && key === b99Combo.key && now - b99Combo.atMs <= B99_COMBO_WINDOW_MS) {
+          b99Combo.count += 1;
+        } else {
+          b99Combo.key = key;
+          b99Combo.count = 1;
+        }
+        b99Combo.atMs = now;
+
+        var anim = b99El("giftAnimation");
+        var textEl = b99El("giftAnimationText");
+        var isBig = !!B99_BIG_GIFT_IDS[String(data.giftId || "")];
+        if (anim && anim.classList) {
+          anim.classList.toggle("big", isBig);
+          anim.classList.toggle("combo", b99Combo.count >= 2);
+        }
+        if (textEl) {
+          if (textEl.classList) {
+            textEl.classList.toggle("gift-combo", b99Combo.count >= 2);
+          }
+          if (b99Combo.count >= 2) {
+            var suffix = " x" + b99Combo.count;
+            if (!String(textEl.textContent || "").endsWith(suffix)) {
+              textEl.textContent = String(textEl.textContent || "") + suffix;
+            }
+          }
+        }
+        return b99Combo.count;
+      } catch (_) {
+        return 1;
+      }
+    };
+
+    // --- Lifecycle --------------------------------------------------------------
+    function b99Bind() {
+      var pkBtn = b99El("pkStartBtn");
+      if (pkBtn && pkBtn.onclick !== b99OnPkStart) pkBtn.onclick = b99OnPkStart;
+      var topicBtn = b99El("topicBtn");
+      if (topicBtn && topicBtn.onclick !== b99OnTopic) topicBtn.onclick = b99OnTopic;
+      var truthBtn = b99El("truthBtn");
+      if (truthBtn && truthBtn.onclick !== b99OnTruth) truthBtn.onclick = b99OnTruth;
+      var quizBtn = b99El("quizBtn");
+      if (quizBtn && quizBtn.onclick !== b99OnQuiz) quizBtn.onclick = b99OnQuiz;
+    }
+
+    b99.initB = function () {
+      try {
+        b99Bind();
+        b99StartHourly();
+        b99.tickB();
+      } catch (_) {}
+    };
+
+    b99.cleanupB = function () {
+      try {
+        if (b99HourlyUnsub) { b99HourlyUnsub(); b99HourlyUnsub = null; }
+      } catch (_) {}
+      b99HourlyDocs = [];
+      b99HourlySig = "";
+      b99Combo = { key: "", count: 0, atMs: 0 };
+      b99AnsweredQuizAtMs = 0;
+      b99PkStatusCache = null;
+      var box = b99El("hourlyGiftBoard");
+      if (box) box.textContent = "";
+      b99Show(b99El("pkStartBtn"), false);
+      var anim = b99El("giftAnimation");
+      if (anim && anim.classList) anim.classList.remove("big", "combo");
+      var textEl = b99El("giftAnimationText");
+      if (textEl && textEl.classList) textEl.classList.remove("gift-combo");
+    };
+
+    // Polled every 1s by the integrator: PK countdown/bar, host-only start
+    // button, and hourly board expiry as the 1-hour window slides.
+    b99.tickB = function () {
+      try {
+        b99Bind();
+        b99RenderPk();
+        b99RenderHourly();
+      } catch (_) {}
+    };
+  })();
+
+
+  // --- fragments/c-host-tasks-media-pwa.js ---
+  /* ===== v99 fragment C: host programme, daily tasks, moment media, PWA =====
+     Inserted INSIDE the main IIFE. Scope provided by integrator:
+     user, db, $, show, publicDisplayName, myWallet, myPublicProfile,
+     todayPKT, setWalletStatus, setMomentsStatus, voiceRoomId.
+     Integrator defines G99 = { markTask(){} } before fragments; this
+     fragment replaces G99.markTask with the real implementation and adds
+     G99.initC() / G99.cleanupC() / G99.renderHostTasks() /
+     G99.clearMomentMedia(). Moment media is handed to the post handler via
+     window.__guppaMomentMedia = { imageData, audioData, audioSecs }. */
+
+  var C_MEDIA_LIMIT = 380000; /* chars of base64 data URL, per media field */
+  var C_TASKS = [
+    { id: "join-room", label: "Join a voice room", hint: "Tap Join on any live room" },
+    { id: "send-gift", label: "Send a gift", hint: "Send any gift in a room" },
+    { id: "post-moment", label: "Post a moment", hint: "Share a post, photo or voice moment" },
+    { id: "follow-user", label: "Follow someone", hint: "Follow a host or user" }
+  ];
+  var cInterval = null;
+  var cHostApplication = null; /* cached hostApplications/{uid} data or null */
+  var cHostApplying = false;
+  var cClaiming = {};          /* taskId -> true while a claim is in flight */
+  var cDeferredInstall = null; /* beforeinstallprompt event */
+  var cRecorder = null, cRecordStream = null, cRecordChunks = [];
+  var cRecordTimer = null, cRecordStartedAt = 0;
+
+  function cServerTime() {
+    try { return firebase.firestore.FieldValue.serverTimestamp(); }
+    catch (e) { return new Date(); }
+  }
+  function cSetText(id, text) { var el = $(id); if (el) el.textContent = text || ""; }
+  function cMedia() {
+    if (!window.__guppaMomentMedia || typeof window.__guppaMomentMedia !== "object") {
+      window.__guppaMomentMedia = { imageData: "", audioData: "", audioSecs: 0 };
+    }
+    return window.__guppaMomentMedia;
+  }
+  function cMediaStatus(text) {
+    cSetText("momentMediaStatus", text);
+    if (text && typeof setMomentsStatus === "function") setMomentsStatus(text);
+  }
+
+  /* ---------------- Daily tasks ---------------- */
+  function cTaskKey() {
+    return user ? "guppa-tasks-" + user.uid + "-" + todayPKT() : "";
+  }
+  function cTaskDoneMap() {
+    try {
+      var raw = cTaskKey() ? localStorage.getItem(cTaskKey()) : null;
+      var parsed = raw ? JSON.parse(raw) : {};
+      return (parsed && typeof parsed === "object") ? parsed : {};
+    } catch (e) { return {}; }
+  }
+  function cSaveTaskDoneMap(map) {
+    try { if (cTaskKey()) localStorage.setItem(cTaskKey(), JSON.stringify(map)); }
+    catch (e) { /* private mode etc: task still claimable this session via render */ }
+  }
+
+  G99.markTask = function (taskId) {
+    if (!user) return;
+    var known = C_TASKS.some(function (t) { return t.id === taskId; });
+    if (!known) return;
+    var done = cTaskDoneMap();
+    if (!done[taskId]) { done[taskId] = true; cSaveTaskDoneMap(done); }
+    G99.renderHostTasks();
+  };
+
+  function cClaimTask(taskId, btn) {
+    if (!user || !db || cClaiming[taskId]) return;
+    var today = todayPKT();
+    var claimKey = today + "_" + taskId;
+    cClaiming[taskId] = true;
+    if (btn) { btn.disabled = true; btn.textContent = "Claiming…"; }
+    cSetText("tasksStatus", "Claiming +5 free coins…");
+    var walletRef = db.collection("wallets").doc(user.uid);
+    db.runTransaction(function (tx) {
+      return tx.get(walletRef).then(function (snap) {
+        if (!snap.exists) throw new Error("Wallet not ready yet. Open My wallet once, then claim.");
+        var w = snap.data() || {};
+        var claims = (w.taskClaims && typeof w.taskClaims === "object") ? w.taskClaims : {};
+        if (claims[claimKey]) return false; /* already claimed */
+        var nextClaims = {};
+        Object.keys(claims).forEach(function (k) { nextClaims[k] = claims[k]; });
+        nextClaims[claimKey] = true;
+        var update = {};
+        update.coins = (Number(w.coins) || 0) + 5;
+        update.taskClaims = nextClaims;
+        update.updatedAt = cServerTime();
+        tx.update(walletRef, update);
+        tx.set(walletRef.collection("ledger").doc("task_" + today + "_" + taskId), {
+          delta: 5, currency: "coins", reason: "daily-task",
+          giftId: "", otherUid: "", createdAt: cServerTime()
+        });
+        return true;
+      });
+    }).then(function (claimed) {
+      cSetText("tasksStatus", claimed
+        ? "+5 free coins claimed. Nice work!"
+        : "Already claimed today.");
+      if (claimed && typeof setWalletStatus === "function") {
+        setWalletStatus("+5 free coins added (daily task).");
+      }
+    }).catch(function (e) {
+      cSetText("tasksStatus", "Claim error: " + (e && e.message ? e.message : e));
+    }).then(function () {
+      delete cClaiming[taskId];
+      G99.renderHostTasks();
+    });
+  }
+
+  function cRenderTasks() {
+    var list = $("tasksList");
+    if (!list) return;
+    list.textContent = "";
+    if (!user) {
+      var p = document.createElement("p");
+      p.className = "voice-sub";
+      p.textContent = "Sign in to see today's tasks.";
+      list.appendChild(p);
+      return;
+    }
+    var done = cTaskDoneMap();
+    var claims = (myWallet && myWallet.taskClaims && typeof myWallet.taskClaims === "object")
+      ? myWallet.taskClaims : {};
+    var today = todayPKT();
+    C_TASKS.forEach(function (task) {
+      var isDone = !!done[task.id];
+      var isClaimed = !!claims[today + "_" + task.id];
+      var row = document.createElement("div");
+      row.className = "task-row" + (isClaimed ? " task-claimed" : isDone ? " task-done" : "");
+      var main = document.createElement("span");
+      main.className = "task-main";
+      var label = document.createElement("strong");
+      label.textContent = (isClaimed || isDone ? "✓ " : "• ") + task.label;
+      var hint = document.createElement("small");
+      hint.textContent = isClaimed ? "Reward claimed today"
+        : isDone ? "Done — claim your +5 free coins" : task.hint;
+      main.appendChild(label);
+      main.appendChild(hint);
+      row.appendChild(main);
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn task-claim-btn" + (isDone && !isClaimed ? " primary" : "");
+      if (isClaimed) {
+        btn.textContent = "Claimed";
+        btn.disabled = true;
+      } else if (isDone) {
+        btn.textContent = cClaiming[task.id] ? "Claiming…" : "Claim +5";
+        btn.disabled = !!cClaiming[task.id];
+        btn.onclick = function () { cClaimTask(task.id, btn); };
+      } else {
+        btn.textContent = "Pending";
+        btn.disabled = true;
+      }
+      row.appendChild(btn);
+      list.appendChild(row);
+    });
+  }
+
+  /* ---------------- Host programme ---------------- */
+  function cRenderHost() {
+    var w = myWallet || {};
+    var profile = myPublicProfile || {};
+    var verified = profile.verifiedHost === true;
+    cSetText("hostDiamonds", String(Math.max(0, Number(w.diamonds) || 0)));
+    cSetText("hostEarnings", String(Math.max(0, Number(w.totalReceived) || 0)));
+    var appStatus = cHostApplication && cHostApplication.status;
+    if (verified) {
+      cSetText("hostStatusText", "✓ You are a verified Guppa host. Host rooms and receive gifts.");
+    } else if (appStatus === "approved") {
+      cSetText("hostStatusText", "Your host application is approved. Your verified badge will appear after the admin check.");
+    } else if (appStatus === "pending") {
+      cSetText("hostStatusText", "Host application pending — Guppa admin will review it.");
+    } else if (appStatus === "rejected") {
+      cSetText("hostStatusText", "Your last host application was not approved. You can apply again.");
+    } else {
+      cSetText("hostStatusText", "Host voice rooms, receive gifts, earn test Diamonds.");
+    }
+    var btn = $("hostApplyBtn");
+    if (btn) {
+      if (verified) {
+        btn.textContent = "✓ Verified host";
+        btn.disabled = true;
+      } else if (appStatus === "pending") {
+        btn.textContent = "Application pending";
+        btn.disabled = true;
+      } else if (appStatus === "approved") {
+        btn.textContent = "Application approved";
+        btn.disabled = true;
+      } else {
+        btn.textContent = cHostApplying ? "Applying…" : "Apply to become host";
+        btn.disabled = cHostApplying || !user;
+      }
+    }
+    if (appStatus === "pending") cSetText("hostApplyStatus", "Status: pending review.");
+    else if (appStatus === "approved") cSetText("hostApplyStatus", "Status: approved.");
+    else if (appStatus === "rejected") cSetText("hostApplyStatus", "Status: rejected — you may re-apply.");
+  }
+
+  function cLoadHostApplication() {
+    if (!user || !db) return Promise.resolve();
+    return db.collection("hostApplications").doc(user.uid).get().then(function (snap) {
+      cHostApplication = snap.exists ? (snap.data() || {}) : null;
+      cRenderHost();
+    }).catch(function (e) {
+      cSetText("hostApplyStatus", "Could not load host status: " + (e && e.message ? e.message : e));
+    });
+  }
+
+  function cApplyHost() {
+    if (!user || !db || cHostApplying) return;
+    if (cHostApplication && (cHostApplication.status === "pending" ||
+        cHostApplication.status === "approved")) return;
+    cHostApplying = true;
+    cRenderHost();
+    cSetText("hostApplyStatus", "Sending your host application…");
+    var now = cServerTime();
+    db.collection("hostApplications").doc(user.uid).set({
+      uid: user.uid,
+      name: String(publicDisplayName() || "Guppa user").slice(0, 40),
+      status: "pending",
+      createdAt: now,
+      updatedAt: now
+    }, { merge: true }).then(function () {
+      cHostApplication = { uid: user.uid, status: "pending" };
+      cSetText("hostApplyStatus", "Application sent. Status: pending review.");
+    }).catch(function (e) {
+      cSetText("hostApplyStatus", "Apply error: " + (e && e.message ? e.message : e));
+    }).then(function () {
+      cHostApplying = false;
+      cRenderHost();
+    });
+  }
+
+  G99.renderHostTasks = function () {
+    cRenderHost();
+    cRenderTasks();
+  };
+
+  /* ---------------- Moments media: photo ---------------- */
+  function cRenderMediaPreview() {
+    var box = $("momentMediaPreview");
+    if (!box) return;
+    box.textContent = "";
+    var media = cMedia();
+    if (media.imageData) {
+      var img = document.createElement("img");
+      img.className = "moment-media-img";
+      img.alt = "Moment photo preview";
+      img.src = media.imageData;
+      box.appendChild(img);
+    }
+    if (media.audioData) {
+      var audio = document.createElement("audio");
+      audio.className = "moment-media-audio";
+      audio.controls = true;
+      audio.src = media.audioData;
+      box.appendChild(audio);
+      var note = document.createElement("p");
+      note.className = "voice-sub";
+      note.textContent = "Voice moment ready" +
+        (media.audioSecs ? " (" + media.audioSecs + "s)" : "") + ".";
+      box.appendChild(note);
+    }
+    if (media.imageData || media.audioData) {
+      var clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "btn moment-media-clear";
+      clear.textContent = "Remove media";
+      clear.onclick = function () { G99.clearMomentMedia(); };
+      box.appendChild(clear);
+    }
+  }
+
+  function cDrawToDataUrl(source, width, height) {
+    var scale = Math.min(1, 800 / Math.max(width, height));
+    var canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.72);
+  }
+
+  function cHandlePhotoFile(file) {
+    if (!file) return;
+    if (file.type && file.type.indexOf("image/") !== 0) {
+      cMediaStatus("Please choose an image file.");
+      return;
+    }
+    cMediaStatus("Preparing photo…");
+    var finish = function (dataUrl) {
+      if (!dataUrl || dataUrl.length > C_MEDIA_LIMIT) {
+        cMediaStatus("Photo is too large even after resizing (limit about 380 KB). " +
+          "Please choose a smaller photo.");
+        return;
+      }
+      cMedia().imageData = dataUrl;
+      cRenderMediaPreview();
+      cMediaStatus("Photo ready. Add a caption (optional) and tap Post moment.");
+    };
+    var fail = function () {
+      cMediaStatus("Could not read that photo. Please try another image.");
+    };
+    if (window.createImageBitmap) {
+      createImageBitmap(file).then(function (bitmap) {
+        try {
+          finish(cDrawToDataUrl(bitmap, bitmap.width, bitmap.height));
+        } catch (e) { fail(); }
+        if (bitmap.close) bitmap.close();
+      }).catch(function () { cPhotoViaImageTag(file, finish, fail); });
+    } else {
+      cPhotoViaImageTag(file, finish, fail);
+    }
+  }
+
+  function cPhotoViaImageTag(file, finish, fail) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      try { finish(cDrawToDataUrl(img, img.naturalWidth, img.naturalHeight)); }
+      catch (e) { fail(); }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); fail(); };
+    img.src = url;
+  }
+
+  /* ---------------- Moments media: voice ---------------- */
+  function cStopRecordTracks() {
+    if (cRecordStream) {
+      cRecordStream.getTracks().forEach(function (t) { t.stop(); });
+      cRecordStream = null;
+    }
+    if (cRecordTimer) { clearInterval(cRecordTimer); cRecordTimer = null; }
+  }
+  function cSetVoiceBtn(recording, secsLeft) {
+    var btn = $("momentVoiceBtn");
+    if (!btn) return;
+    btn.classList.toggle("recording", !!recording);
+    btn.textContent = recording
+      ? "⏹ Stop recording (" + secsLeft + "s left)"
+      : "🎤 Voice moment";
+  }
+
+  function cFinishRecording() {
+    var secs = Math.max(1, Math.min(30,
+      Math.round((Date.now() - cRecordStartedAt) / 1000)));
+    var type = (cRecorder && cRecorder.mimeType) || "audio/webm";
+    var blob = new Blob(cRecordChunks, { type: type });
+    cRecorder = null;
+    cRecordChunks = [];
+    cStopRecordTracks();
+    cSetVoiceBtn(false);
+    if (!blob.size) { cMediaStatus("No voice was recorded. Please try again."); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var dataUrl = String(reader.result || "");
+      if (dataUrl.length > C_MEDIA_LIMIT) {
+        cMediaStatus("Voice note is too large (limit about 380 KB). " +
+          "Please record a shorter voice moment.");
+        return;
+      }
+      var media = cMedia();
+      media.audioData = dataUrl;
+      media.audioSecs = secs;
+      cRenderMediaPreview();
+      cMediaStatus("Voice moment ready (" + secs + "s). Tap Post moment to share it.");
+    };
+    reader.onerror = function () { cMediaStatus("Could not save that voice note. Please try again."); };
+    reader.readAsDataURL(blob);
+  }
+
+  function cToggleVoice() {
+    if (cRecorder && cRecorder.state === "recording") {
+      try { cRecorder.stop(); } catch (e) { /* onstop still fires or cleanup below */ }
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia ||
+        typeof MediaRecorder === "undefined") {
+      cMediaStatus("Voice moments are not supported in this browser. " +
+        "Try Chrome on Android, or post a photo/text moment.");
+      return;
+    }
+    cMediaStatus("Asking for microphone permission…");
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      cRecordStream = stream;
+      cRecordChunks = [];
+      var mime = "";
+      ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]
+        .some(function (m) {
+          if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) {
+            mime = m; return true;
+          }
+          return false;
+        });
+      try {
+        cRecorder = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 })
+                         : new MediaRecorder(stream);
+      } catch (e) {
+        cRecorder = new MediaRecorder(stream);
+      }
+      cRecorder.ondataavailable = function (ev) {
+        if (ev.data && ev.data.size) cRecordChunks.push(ev.data);
+      };
+      cRecorder.onstop = cFinishRecording;
+      cRecorder.onerror = function () {
+        cRecorder = null; cRecordChunks = [];
+        cStopRecordTracks(); cSetVoiceBtn(false);
+        cMediaStatus("Recording failed. Please try again.");
+      };
+      cRecordStartedAt = Date.now();
+      cRecorder.start();
+      cSetVoiceBtn(true, 30);
+      cMediaStatus("Recording… tap Stop when finished (max 30 seconds).");
+      cRecordTimer = setInterval(function () {
+        var elapsed = Math.floor((Date.now() - cRecordStartedAt) / 1000);
+        var left = Math.max(0, 30 - elapsed);
+        cSetVoiceBtn(true, left);
+        if (left <= 0 && cRecorder && cRecorder.state === "recording") {
+          try { cRecorder.stop(); } catch (e) { /* ignore */ }
+        }
+      }, 250);
+    }).catch(function () {
+      cSetVoiceBtn(false);
+      cMediaStatus("Microphone permission was not given, so no voice moment was recorded.");
+    });
+  }
+
+  G99.clearMomentMedia = function () {
+    if (cRecorder && cRecorder.state === "recording") {
+      cRecorder.onstop = null;
+      try { cRecorder.stop(); } catch (e) { /* ignore */ }
+      cRecorder = null; cRecordChunks = [];
+    }
+    cStopRecordTracks();
+    cSetVoiceBtn(false);
+    window.__guppaMomentMedia = { imageData: "", audioData: "", audioSecs: 0 };
+    var file = $("momentPhotoFile");
+    if (file) file.value = "";
+    cRenderMediaPreview();
+    cSetText("momentMediaStatus", "");
+  };
+
+  /* ---------------- PWA ---------------- */
+  function cRegisterServiceWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    var host = window.location.hostname;
+    var secure = window.location.protocol === "https:" ||
+      host === "localhost" || host === "127.0.0.1";
+    if (!secure) return;
+    navigator.serviceWorker.register("sw.js").catch(function () {
+      /* Offline/install is a bonus; never break the app for it. */
+    });
+  }
+
+  window.addEventListener("beforeinstallprompt", function (ev) {
+    ev.preventDefault();
+    cDeferredInstall = ev;
+    cSetText("installStatus", "Guppa can be installed on this device.");
+  });
+  window.addEventListener("appinstalled", function () {
+    cDeferredInstall = null;
+    cSetText("installStatus", "Guppa installed. Find it on your home screen.");
+  });
+
+  function cInstallClick() {
+    if (cDeferredInstall) {
+      var promptEvent = cDeferredInstall;
+      cDeferredInstall = null;
+      promptEvent.prompt();
+      if (promptEvent.userChoice) {
+        promptEvent.userChoice.then(function (choice) {
+          cSetText("installStatus", choice && choice.outcome === "accepted"
+            ? "Installing Guppa…"
+            : "Install cancelled. You can install any time from here.");
+        }).catch(function () { /* ignore */ });
+      }
+      return;
+    }
+    var ua = navigator.userAgent || "";
+    if (/iphone|ipad|ipod/i.test(ua)) {
+      cSetText("installStatus",
+        "On iPhone: tap the Share button in Safari, then “Add to Home Screen”.");
+    } else if (/android/i.test(ua)) {
+      cSetText("installStatus",
+        "On Android: open the Chrome menu (⋮), then tap “Add to Home screen” / “Install app”.");
+    } else {
+      cSetText("installStatus",
+        "Use your browser menu and choose “Install app” or “Add to Home screen”. " +
+        "If Guppa is already installed, open it from your home screen.");
+    }
+  }
+
+  /* ---------------- Wiring / lifecycle ---------------- */
+  function cBindOnce() {
+    var applyBtn = $("hostApplyBtn");
+    if (applyBtn && !applyBtn.dataset.cBound) {
+      applyBtn.dataset.cBound = "1";
+      applyBtn.onclick = cApplyHost;
+    }
+    var installBtn = $("installAppBtn");
+    if (installBtn && !installBtn.dataset.cBound) {
+      installBtn.dataset.cBound = "1";
+      installBtn.onclick = cInstallClick;
+    }
+    var photo = $("momentPhotoFile");
+    if (photo && !photo.dataset.cBound) {
+      photo.dataset.cBound = "1";
+      photo.onchange = function () {
+        cHandlePhotoFile(photo.files && photo.files[0]);
+      };
+    }
+    var voiceBtn = $("momentVoiceBtn");
+    if (voiceBtn && !voiceBtn.dataset.cBound) {
+      voiceBtn.dataset.cBound = "1";
+      voiceBtn.onclick = cToggleVoice;
+    }
+  }
+
+  G99.initC = function () {
+    cBindOnce();
+    cMedia();
+    G99.renderHostTasks();
+    cLoadHostApplication();
+    if (cInterval) clearInterval(cInterval);
+    cInterval = setInterval(function () {
+      /* Joining a room counts even if the integrator forgets markTask. */
+      if (user && voiceRoomId && !cTaskDoneMap()["join-room"]) {
+        G99.markTask("join-room");
+        return;
+      }
+      G99.renderHostTasks();
+    }, 2000);
+  };
+
+  G99.cleanupC = function () {
+    if (cInterval) { clearInterval(cInterval); cInterval = null; }
+    cHostApplication = null;
+    cHostApplying = false;
+    cClaiming = {};
+    G99.clearMomentMedia();
+  };
+
+  /* Bind + register immediately too, so install/media work before sign-in;
+     initC re-binds idempotently once signed in. */
+  cBindOnce();
+  cMedia();
+  cRegisterServiceWorker();
+
+
+  // v99 init poll: start modules on sign-in, clean on sign-out, tick room UI.
+  let g99InitFor = null, g99PrevSeatUids = new Set(), g99PrevRoomId = null;
+  setInterval(() => {
+    if (user && db && g99InitFor !== user.uid) {
+      g99InitFor = user.uid;
+      try { G99.initA && G99.initA(); } catch (e) {}
+      try { G99.initB && G99.initB(); } catch (e) {}
+      try { G99.initC && G99.initC(); } catch (e) {}
+    }
+    if (!user && g99InitFor) {
+      g99InitFor = null;
+      try { G99.cleanupA && G99.cleanupA(); } catch (e) {}
+      try { G99.cleanupB && G99.cleanupB(); } catch (e) {}
+      try { G99.cleanupC && G99.cleanupC(); } catch (e) {}
+    }
+    if (user && G99.tickB) { try { G99.tickB(); } catch (e) {} }
+    // VIP entry effect: detect newly seated/host uids in current room.
+    if (voiceRoomId && voiceRoomData) {
+      const cur = new Set();
+      if (voiceRoomData.hostUid) cur.add(voiceRoomData.hostUid);
+      (Array.isArray(voiceRoomData.seats) ? voiceRoomData.seats : []).forEach(s => { if (s && s.uid) cur.add(s.uid); });
+      if (g99PrevRoomId !== voiceRoomId) { g99PrevRoomId = voiceRoomId; g99PrevSeatUids = cur; }
+      else {
+        const joined = [...cur].filter(uid => !g99PrevSeatUids.has(uid));
+        if (joined.length && G99.onRoomSeatsChanged) {
+          try { G99.onRoomSeatsChanged(g99PrevSeatUids, voiceRoomData.seats || [], voiceRoomData.hostUid); } catch (e) {}
+        }
+        g99PrevSeatUids = cur;
+      }
+    } else { g99PrevRoomId = null; g99PrevSeatUids = new Set(); }
+  }, 1000);
+  document.addEventListener("guppa-feed", (e) => {
+    G99.feedMode = e.detail === "following" ? "following" : "recommend";
+    if (G99.renderRecommend) { try { G99.renderRecommend(); } catch (_) {} }
+  });
 })();
 
 // click-next: tap stage = next partner
@@ -1921,8 +3906,8 @@ window.addEventListener('load',()=>{try{previewStream?.getTracks().forEach(t=>t.
     // Home top: Recommend stays Home, Following opens Moments, chips open Chatroom.
     var rec = document.getElementById("homeRecommendBtn");
     var fol = document.getElementById("homeFollowingBtn");
-    if (rec) rec.onclick = function () { rec.classList.add("active"); if (fol) fol.classList.remove("active"); goTab("video"); };
-    if (fol) fol.onclick = function () { fol.classList.add("active"); if (rec) rec.classList.remove("active"); goTab("moments"); };
+    if (rec) rec.onclick = function () { rec.classList.add("active"); if (fol) fol.classList.remove("active"); goTab("video"); document.dispatchEvent(new CustomEvent("guppa-feed", { detail: "recommend" })); };
+    if (fol) fol.onclick = function () { fol.classList.add("active"); if (rec) rec.classList.remove("active"); goTab("video"); document.dispatchEvent(new CustomEvent("guppa-feed", { detail: "following" })); };
     document.querySelectorAll(".hot-chip").forEach(function (chip) {
       chip.onclick = function () { goTab("voice"); };
     });
