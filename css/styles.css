@@ -1363,3 +1363,9 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 .guppa-word{margin-top:2px!important}
 .guppa-tag{margin-top:2px!important}
 @media(max-width:760px){.logo-mic-svg{width:96px!important;height:96px!important}}
+
+/* v109 rounded party text style */
+body{font-family:Nunito,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif!important}
+h1,h2,h3,.guppa-word,.tile,.btn,.guppa-bottom-nav button,.home-banner,.price-coins,.voice-list-title{font-family:"Baloo 2",Nunito,system-ui,sans-serif!important}
+.guppa-word{font-weight:800;letter-spacing:.5px}
+.guppa-tag{font-family:Nunito,sans-serif;font-weight:900}
