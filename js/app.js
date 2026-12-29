@@ -383,13 +383,20 @@
     }
     rooms.forEach(({ id, data }) => {
       const card = document.createElement("div"); card.className = "voice-room-card";
+      const cover = document.createElement("div"); cover.className = "voice-room-cover";
+      const topicEmoji = { "Urdu Gupshup": "💬", "English Practice": "🗣️", "Singing": "🎤", "Quiz": "🧠", "General": "🎙️" };
+      const coverEmoji = document.createElement("span"); coverEmoji.className = "voice-room-cover-emoji";
+      coverEmoji.textContent = topicEmoji[data.topic] || "🎙️";
+      const livePill = document.createElement("span"); livePill.className = "voice-room-live";
+      livePill.textContent = "● LIVE";
+      cover.appendChild(coverEmoji); cover.appendChild(livePill);
       const h = document.createElement("h4"); h.textContent = data.title || "Voice room";
       const meta = document.createElement("p"); meta.className = "voice-room-meta";
       [data.topic || "General", data.language || "Urdu"].forEach(t => {
         const pill = document.createElement("span"); pill.className = "voice-pill"; pill.textContent = t;
         meta.appendChild(pill);
       });
-      const line = document.createElement("span");
+      const line = document.createElement("span"); line.className = "voice-room-host";
       const n = Math.max(0, Number(data.listeners) || 0);
       line.textContent = "Host: ";
       const hostBtn = document.createElement("button");
@@ -397,14 +404,16 @@
       hostBtn.textContent = data.hostName || "Host";
       hostBtn.onclick = () => openProfile(data.hostUid, "voice");
       line.appendChild(hostBtn);
-      line.appendChild(document.createTextNode(" · " + n + (n === 1 ? " person" : " people") + " in room"));
       meta.appendChild(line);
+      const listeners = document.createElement("span"); listeners.className = "voice-pill voice-room-listeners";
+      listeners.textContent = "👥 " + n + (n === 1 ? " person" : " people") + " in room";
+      meta.appendChild(listeners);
       const join = document.createElement("button");
       join.type = "button"; join.className = "btn primary voice-join-btn";
       join.textContent = id === voiceRoomId ? "You are in this room" : "Join room";
       join.disabled = voiceJoining || id === voiceRoomId;
       join.onclick = () => joinVoiceRoom(id).catch(e => setVoiceStatus("Join error: " + e.message));
-      card.appendChild(h); card.appendChild(meta); card.appendChild(join);
+      card.appendChild(cover); card.appendChild(h); card.appendChild(meta); card.appendChild(join);
       list.appendChild(card);
     });
   }
@@ -965,6 +974,8 @@
           return tb - ta;
         }).slice(0, 20);
       if (viewingUid !== uid) return; // user already moved on
+      const mc = document.getElementById("profileMomentsCount");
+      if (mc) mc.textContent = String(docs.length) + (docs.length >= 20 ? "+" : "");
       if (!docs.length) {
         const empty = document.createElement("div");
         empty.className = "voice-empty";
@@ -1461,8 +1472,8 @@
       btn.className = "gift-choice" + (g.id === giftSelectedId ? " selected" : "");
       const emoji = document.createElement("span"); emoji.className = "gift-choice-emoji";
       emoji.textContent = g.emoji;
-      const name = document.createElement("span"); name.textContent = g.name;
-      const cost = document.createElement("small"); cost.textContent = g.coins + " free coins";
+      const name = document.createElement("span"); name.className = "gift-choice-name"; name.textContent = g.name;
+      const cost = document.createElement("small"); cost.className = "gift-choice-cost"; cost.textContent = "🪙 " + g.coins + " free coins";
       btn.appendChild(emoji); btn.appendChild(name); btn.appendChild(cost);
       btn.onclick = () => { giftSelectedId = g.id; renderGiftPanelOptions(); };
       gEls.giftGrid.appendChild(btn);
@@ -1605,9 +1616,16 @@
       box.appendChild(empty); return;
     }
     rows.forEach((r, i) => {
-      const row = document.createElement("div"); row.className = "gift-board-row";
-      const left = document.createElement("span");
-      left.textContent = (i + 1) + ". " + r.name;
+      const row = document.createElement("div");
+      row.className = "gift-board-row" + (i < 3 ? " gift-board-top gift-board-rank-" + (i + 1) : "");
+      const left = document.createElement("span"); left.className = "gift-board-who";
+      const medal = document.createElement("span"); medal.className = "gift-board-medal";
+      medal.textContent = ["🥇", "🥈", "🥉"][i] || String(i + 1) + ".";
+      const bAvatar = document.createElement("span"); bAvatar.className = "gift-board-avatar";
+      bAvatar.textContent = (r.name || "H").trim().charAt(0).toUpperCase() || "H";
+      const bName = document.createElement("span"); bName.className = "gift-board-name";
+      bName.textContent = r.name;
+      left.appendChild(medal); left.appendChild(bAvatar); left.appendChild(bName);
       const right = document.createElement("strong");
       right.textContent = "🎁 " + r.coins + " free coins";
       row.appendChild(left); row.appendChild(right);
