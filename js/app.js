@@ -384,11 +384,12 @@
     rooms.forEach(({ id, data }) => {
       const card = document.createElement("div"); card.className = "voice-room-card";
       const cover = document.createElement("div"); cover.className = "voice-room-cover";
-      const topicEmoji = { "Urdu Gupshup": "💬", "English Practice": "🗣️", "Singing": "🎤", "Quiz": "🧠", "General": "🎙️" };
+      const topicEmoji = { "Urdu Gupshup": "💬", "English Practice": "🗣️", "Singing": "🎤", "Quiz": "🧠" };
       const coverEmoji = document.createElement("span"); coverEmoji.className = "voice-room-cover-emoji";
-      coverEmoji.textContent = topicEmoji[data.topic] || "🎙️";
+      if (topicEmoji[data.topic]) coverEmoji.textContent = topicEmoji[data.topic];
+      else coverEmoji.innerHTML = '<svg class="ico cover-mic-svg" aria-hidden="true"><use href="#i-mic"></use></svg>';
       const livePill = document.createElement("span"); livePill.className = "voice-room-live";
-      livePill.textContent = "● LIVE";
+      livePill.innerHTML = '<span class="live-dot" aria-hidden="true"></span>LIVE';
       cover.appendChild(coverEmoji); cover.appendChild(livePill);
       const h = document.createElement("h4"); h.textContent = data.title || "Voice room";
       const meta = document.createElement("p"); meta.className = "voice-room-meta";
@@ -1353,8 +1354,8 @@
     const w = myWallet || {};
     const coins = Math.max(0, Number(w.coins) || 0);
     const diamonds = Math.max(0, Number(w.diamonds) || 0);
-    if (gEls.walletPillCoins) gEls.walletPillCoins.textContent = "🪙 " + coins + " free coins";
-    if (gEls.walletPillDiamonds) gEls.walletPillDiamonds.textContent = "💎 " + diamonds + " test Diamonds";
+    if (gEls.walletPillCoins) gEls.walletPillCoins.innerHTML = '<svg class="ico coin-ico" aria-hidden="true"><use href="#i-coin"></use></svg> ' + coins + " free coins";
+    if (gEls.walletPillDiamonds) gEls.walletPillDiamonds.innerHTML = '<svg class="ico diamond-ico" aria-hidden="true"><use href="#i-diamond"></use></svg> ' + diamonds + " test Diamonds";
     if (gEls.walletCoins) gEls.walletCoins.textContent = String(coins);
     if (gEls.walletDiamonds) gEls.walletDiamonds.textContent = String(diamonds);
     if (gEls.walletTotalGifted) gEls.walletTotalGifted.textContent =
@@ -1404,8 +1405,8 @@
       left.textContent = ledgerReasonText(e) + " · " + timeText(e.createdAt);
       const right = document.createElement("strong");
       const delta = Number(e.delta) || 0;
-      right.textContent = (delta > 0 ? "+" : "") + delta + " " +
-        (e.currency === "diamonds" ? "💎" : "🪙");
+      right.innerHTML = (delta > 0 ? "+" : "") + delta + " " +
+        (e.currency === "diamonds" ? '<svg class="ico diamond-ico" aria-hidden="true"><use href="#i-diamond"></use></svg> ' : '<svg class="ico coin-ico" aria-hidden="true"><use href="#i-coin"></use></svg> ');
       right.className = delta > 0 ? "wallet-plus" : "wallet-minus";
       row.appendChild(left); row.appendChild(right);
       box.appendChild(row);
@@ -1473,7 +1474,7 @@
       const emoji = document.createElement("span"); emoji.className = "gift-choice-emoji";
       emoji.textContent = g.emoji;
       const name = document.createElement("span"); name.className = "gift-choice-name"; name.textContent = g.name;
-      const cost = document.createElement("small"); cost.className = "gift-choice-cost"; cost.textContent = "🪙 " + g.coins + " free coins";
+      const cost = document.createElement("small"); cost.className = "gift-choice-cost"; cost.innerHTML = '<svg class="ico coin-ico" aria-hidden="true"><use href="#i-coin"></use></svg> ' + g.coins + " free coins";
       btn.appendChild(emoji); btn.appendChild(name); btn.appendChild(cost);
       btn.onclick = () => { giftSelectedId = g.id; renderGiftPanelOptions(); };
       gEls.giftGrid.appendChild(btn);
@@ -1600,9 +1601,10 @@
       .sort((a, b) => eventMs(b.data) - eventMs(a.data)).slice(0, 20);
     latest.forEach(({ data }) => {
       const line = document.createElement("div"); line.className = "gift-feed-line";
-      line.textContent = "🎁 " + (data.senderName || "User") + " sent " +
+      line.innerHTML = '<svg class="ico gift-ico" aria-hidden="true"><use href="#i-gift"></use></svg> ';
+      line.appendChild(document.createTextNode((data.senderName || "User") + " sent " +
         (data.giftName || "a gift") + " " + giftEmoji(data.giftId) +
-        " to " + (data.receiverName || "Host");
+        " to " + (data.receiverName || "Host")));
       feed.appendChild(line);
     });
     feed.classList.toggle("hidden", !latest.length);
@@ -1627,7 +1629,7 @@
       bName.textContent = r.name;
       left.appendChild(medal); left.appendChild(bAvatar); left.appendChild(bName);
       const right = document.createElement("strong");
-      right.textContent = "🎁 " + r.coins + " free coins";
+      right.innerHTML = '<svg class="ico gift-ico" aria-hidden="true"><use href="#i-gift"></use></svg> ' + r.coins + " free coins";
       row.appendChild(left); row.appendChild(right);
       box.appendChild(row);
     });
