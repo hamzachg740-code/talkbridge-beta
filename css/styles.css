@@ -1348,3 +1348,10 @@ body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4}
 #localPreview,.remote-wrap video,.local-wrap video{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:cover!important}
 @media(max-width:760px){.remote-wrap .guppa-word{font-size:56px}.remote-wrap .guppa-mic{font-size:60px}}
 .active-users{display:none!important}
+
+/* v107 logo center format */
+.guppa-logo{align-items:center!important;justify-content:center!important;text-align:center!important;gap:10px!important;padding:24px}
+.guppa-mic{display:flex!important;align-items:center;justify-content:center;margin:0 auto;line-height:1}
+.guppa-mic svg{display:block;margin:0 auto}
+.guppa-word{display:block;text-align:center;line-height:1.1;letter-spacing:1px;margin:0}
+.guppa-tag{display:block;text-align:center;letter-spacing:2px;text-transform:uppercase;font-size:12px;margin:0}
